@@ -413,7 +413,7 @@ export default function SupplyDemandPanel({ cityName }: { cityName: string }) {
         </div>
         <SourceStackRow hour={hour} supply={supply} />
         <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 6 }}>
-          {periodLabel} · {generatedAt} 生成
+          {periodLabel} · 运行时快照 {generatedAt} 更新
           {sourceNote ? ` · ${sourceNote}` : ''}
         </div>
       </div>
