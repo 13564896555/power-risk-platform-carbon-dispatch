@@ -16,8 +16,8 @@
 ## 运行
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm run dev
 ```
 
 生产构建使用 `pnpm run build`，代码检查使用 `pnpm run lint`。
