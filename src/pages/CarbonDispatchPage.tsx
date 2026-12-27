@@ -71,7 +71,7 @@ export default function CarbonDispatchPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button onClick={downloadResult} style={{ border: '1px solid var(--accent-cyan)', color: 'var(--accent-cyan)', background: 'rgba(14,246,190,0.06)', padding: '8px 12px', cursor: 'pointer', fontSize: 11 }}>导出方案 CSV</button>
           <button onClick={() => window.open('/model-card.json', '_blank', 'noopener,noreferrer')} style={{ border: '1px solid var(--border-color)', color: 'var(--text-secondary)', background: 'transparent', padding: '8px 12px', cursor: 'pointer', fontSize: 11 }}>查看模型卡</button>
-          <div style={{ color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>MODEL v1.2 · 回放校准</div>
+          <div style={{ color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>MODEL v1.4 · 回放校准</div>
         </div>
       </div>
 

@@ -35,7 +35,7 @@ npm run dev
 - `data_pipeline/checksums.json` 结果文件大小和 SHA-256 校验值
 - `validation-dashboard/index.html` 独立验证中心，不进入主平台页面
 
-首页、短期风险、中长期回放和低碳调度页面会读取 `two-year-supply-demand.json`。影响因素页面的城市风险地图和电源容量也优先使用回放结果，天气实时卡片仍按需请求和风天气接口。
+首页、短期风险、中长期回放和低碳调度页面会读取 `two-year-supply-demand.json`。影响因素页面的城市风险地图和电源容量也优先使用回放结果，天气实时卡片仍按需请求和风天气接口。 短期风险页内的 24 小时供需快照单独读取 `supply-demand-all.json`，页面明确标为“运行时快照”，不混入两年外样本验证。
 
 运行数据管道前设置代理（如网络环境需要）：
 
@@ -55,10 +55,24 @@ python -m http.server 4174 --directory validation-dashboard
 
 - `src/pages/CarbonDispatchPage.tsx` 低碳调度决策沙盘
 - `项目研究报告.md` 研究方案、数据口径、创新点和进展
-- `竞赛答辩材料-v1.1.md` 答辩讲稿和现场演示脚本，正文已更新到 v1.3 数据口径
+- `竞赛答辩材料.md` 答辩讲稿和现场演示脚本，正文已更新到 v1.4 数据口径
 - `public/model-card.json` 模型输入、输出、假设与限制
+- `data_pipeline/verify_outputs.py` 无网络数据完整性校验脚本
+- `model/src/export_supply_demand.py` 仅用于手动刷新“运行时快照” `supply-demand-all.json`，不参与两年外样本验证
 
 低碳调度页面支持导出当前情景的 CSV 结果，也提供模型卡入口，方便现场答辩时核验口径。
+
+## 仓库结构
+
+仓库只保留当前运行所需的源码、模型、两年数据归档、独立验证中心和答辩文档。旧版 Maven 流水线、旧版每日覆盖任务和未被页面引用的历史 JSON 已移除。GitHub Actions 只执行 lint、生产构建和离线数据校验，不会改写展示数据。
+
+本地复核可以执行：
+
+```bash
+pnpm run lint
+pnpm run build
+python data_pipeline/verify_outputs.py
+```
 
 ## 答辩建议
 
