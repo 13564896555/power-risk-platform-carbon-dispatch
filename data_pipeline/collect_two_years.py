@@ -27,6 +27,9 @@ import math
 import os
 import sys
 import time
+import csv
+import gzip
+import hashlib
 import urllib.parse
 import urllib.request
 from collections import defaultdict
@@ -283,6 +286,57 @@ def daily_supply(rows: list[dict]) -> list[dict]:
     return result
 
 
+def monthly_supply(city_rows: dict[str, list[dict]]) -> list[dict]:
+    """把 16 市逐小时结果汇总为省级月度序列，便于趋势图和答辩复核。"""
+    grouped: dict[str, list[dict]] = defaultdict(list)
+    for rows in city_rows.values():
+        for row in rows:
+            grouped[row["timestamp"][:7]].append(row)
+    result = []
+    for month, values in sorted(grouped.items()):
+        load = sum(r["loadMW"] for r in values)
+        supply = sum(r["supplyMW"] for r in values)
+        solar = sum(r["solarMW"] for r in values)
+        wind = sum(r["windMW"] for r in values)
+        result.append({
+            "month": month,
+            "loadMWh": round(load, 2),
+            "supplyMWh": round(supply, 2),
+            "solarMWh": round(solar, 2),
+            "windMWh": round(wind, 2),
+            "thermalMWh": round(sum(r["thermalMW"] for r in values), 2),
+            "avgGapMW": round(average([r["gapMW"] for r in values]), 2),
+            "minGapMW": round(min(r["gapMW"] for r in values), 2),
+            "maxLoadMW": round(max(r["loadMW"] for r in values), 2),
+            "renewableShare": round((solar + wind) / load * 100 if load else 0.0, 2),
+            "riskHours": sum(1 for r in values if r["gapMW"] < 0),
+            "criticalHours": sum(1 for r in values if r["riskLevel"] in {"orange", "red"}),
+        })
+    return result
+
+
+def write_hourly_archive(city_rows: dict[str, list[dict]], output_path: Path) -> None:
+    """写入可复核的逐小时压缩 CSV，避免只保留日汇总。"""
+    fields = [
+        "city", "timestamp", "solarMW", "windMW", "thermalMW", "loadMW",
+        "supplyMW", "gapMW", "riskLevel", "riskRatioPct", "renewableShare",
+    ]
+    with gzip.open(output_path, "wt", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        for city_name in sorted(city_rows):
+            for row in city_rows[city_name]:
+                writer.writerow({"city": city_name, **{key: row[key] for key in fields[1:]}})
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def annual_total(rows: list[dict], year: int, field: str) -> float:
     return sum(r[field] for r in rows if r["timestamp"].startswith(f"{year}-"))
 
@@ -463,6 +517,7 @@ def main() -> None:
             "criticalHours": sum(1 for r in rows if r["riskLevel"] in {"orange", "red"}),
         })
 
+    province_monthly = monthly_supply(model_hourly)
     validation = validate(supply_output, raw_hourly, model_hourly, calibration)
     metadata = {
         "generatedAt": datetime.now().isoformat(timespec="seconds"),
@@ -477,12 +532,31 @@ def main() -> None:
         "limitations": ["Open-Meteo 为再分析数据，不等同于单站实测", "城市级负荷由模型估计", "电源出力未包含潮流、网损、启停和辅助服务市场约束"],
     }
     weather_payload = {"metadata": metadata, "cities": weather_output}
-    supply_payload = {"metadata": {**metadata, "calibration": calibration}, "cities": supply_output, "provinceDaily": province_daily}
+    supply_payload = {
+        "metadata": {**metadata, "calibration": calibration},
+        "cities": supply_output,
+        "provinceDaily": province_daily,
+        "provinceMonthly": province_monthly,
+    }
 
     (data_dir / "weather-history-two-year.json").write_text(json.dumps(weather_payload, ensure_ascii=False, indent=2), encoding="utf-8")
     (data_dir / "two-year-supply-demand.json").write_text(json.dumps(supply_payload, ensure_ascii=False, indent=2), encoding="utf-8")
     (data_dir / "two-year-validation.json").write_text(json.dumps(validation, ensure_ascii=False, indent=2), encoding="utf-8")
     (validation_dir / "validation-data.json").write_text(json.dumps(validation, ensure_ascii=False, indent=2), encoding="utf-8")
+    hourly_archive = data_dir / "two-year-hourly-supply-demand.csv.gz"
+    write_hourly_archive(model_hourly, hourly_archive)
+
+    checksummed_files = [
+        data_dir / "weather-history-two-year.json",
+        data_dir / "two-year-supply-demand.json",
+        data_dir / "two-year-validation.json",
+        hourly_archive,
+    ]
+    checksums = {
+        path.name: {"bytes": path.stat().st_size, "sha256": sha256_file(path)}
+        for path in checksummed_files
+    }
+    (pipeline_dir / "checksums.json").write_text(json.dumps(checksums, ensure_ascii=False, indent=2), encoding="utf-8")
 
     manifest = {
         "generatedAt": metadata["generatedAt"],
@@ -492,7 +566,9 @@ def main() -> None:
             {"year": 2024, "value": OFFICIAL_ANNUAL_BILLION_KWH[2024], "unit": "亿千瓦时", "url": "https://www.95598.cn/omg-static/omg-static/99303121448119169026000674496133.pdf"},
             {"year": 2025, "value": OFFICIAL_ANNUAL_BILLION_KWH[2025], "unit": "亿千瓦时", "url": "https://www.ahwnhb.com/info/2112/374412.htm"},
         ],
-        "outputs": ["public/data/weather-history-two-year.json", "public/data/two-year-supply-demand.json", "public/data/two-year-validation.json", "validation-dashboard/validation-data.json"],
+        "outputs": ["public/data/weather-history-two-year.json", "public/data/two-year-supply-demand.json", "public/data/two-year-validation.json", "public/data/two-year-hourly-supply-demand.csv.gz", "validation-dashboard/validation-data.json", "data_pipeline/checksums.json"],
+        "recordCounts": {"cities": len(CITIES), "hourly": expected_hours * len(CITIES), "dailyCity": len(CITIES) * len(weather_output[0]["records"]), "provinceDaily": len(province_daily), "provinceMonthly": len(province_monthly)},
+        "checksums": checksums,
     }
     (pipeline_dir / "collection-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     print("\n✅ 两年数据和模型结果已写入 public/data")

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T22:41:44",
+  "generatedAt": "2026-12-27T23:19:05",
   "window": {
     "startDate": "2024-01-01",
     "endDate": "2025-12-31",
@@ -37,6 +37,33 @@
     "public/data/weather-history-two-year.json",
     "public/data/two-year-supply-demand.json",
     "public/data/two-year-validation.json",
-    "validation-dashboard/validation-data.json"
-  ]
+    "public/data/two-year-hourly-supply-demand.csv.gz",
+    "validation-dashboard/validation-data.json",
+    "data_pipeline/checksums.json"
+  ],
+  "recordCounts": {
+    "cities": 16,
+    "hourly": 280704,
+    "dailyCity": 11696,
+    "provinceDaily": 731,
+    "provinceMonthly": 24
+  },
+  "checksums": {
+    "weather-history-two-year.json": {
+      "bytes": 4473721,
+      "sha256": "d42cd4cd4a4fe2a3550f662a664183c3d76e1dcd46bb1d33db2969bde8e3f563"
+    },
+    "two-year-supply-demand.json": {
+      "bytes": 5063548,
+      "sha256": "b00b40723a4c0f6704e48c6d2836e538dbe7c7477a95e5f82bcb4aa46aa51e64"
+    },
+    "two-year-validation.json": {
+      "bytes": 5843,
+      "sha256": "b15af1be6561850aa0a6338395e485091587504f3620facd659ae3145d28284b"
+    },
+    "two-year-hourly-supply-demand.csv.gz": {
+      "bytes": 7860142,
+      "sha256": "f6d757397fad490a6cbf558d61403f5151d9a9673e9b25c925ad11e802f22680"
+    }
+  }
 }

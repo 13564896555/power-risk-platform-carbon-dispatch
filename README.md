@@ -29,7 +29,9 @@ npm run dev
 - `data_pipeline/collect_two_years.py` 下载、清洗并运行供需模型
 - `public/data/weather-history-two-year.json` 两年每日气象特征
 - `public/data/two-year-supply-demand.json` 两年每日供需、缺口和风险结果
+- `public/data/two-year-hourly-supply-demand.csv.gz` 两年逐小时模型结果压缩归档
 - `public/data/two-year-validation.json` 验证指标和年度外样本结果
+- `data_pipeline/checksums.json` 结果文件大小和 SHA-256 校验值
 - `validation-dashboard/index.html` 独立验证中心，不进入主平台页面
 
 运行数据管道前设置代理（如网络环境需要）：
