@@ -25,7 +25,7 @@ function yAxis(name: string) {
 }
 
 // Merged: temperature (lines, left y-axis) + precipitation (bars, right y-axis)
-function tempPrecipChart(dates: string[], highs: number[], lows: number[], avgs: number[], precips: number[]) {
+function tempPrecipChart(dates: string[], highs: number[], lows: number[], avgs: number[], precips: number[]): echarts.EChartsOption {
   return {
     tooltip: { trigger: 'axis' as const },
     grid: gridDual,
@@ -43,10 +43,10 @@ function tempPrecipChart(dates: string[], highs: number[], lows: number[], avgs:
         itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(59, 130, 246, 0.6)' }, { offset: 1, color: 'rgba(59, 130, 246, 0.08)' }]) },
       },
     ],
-  };
+  } as echarts.EChartsOption;
 }
 
-function sunshineChart(dates: string[], values: number[]) {
+function sunshineChart(dates: string[], values: number[]): echarts.EChartsOption {
   return {
     tooltip: { trigger: 'axis' as const },
     grid: gridBase,
@@ -56,10 +56,10 @@ function sunshineChart(dates: string[], values: number[]) {
       name: '日照时长', type: 'bar', data: values,
       itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#f0a500' }, { offset: 1, color: '#5c3d00' }]) },
     }],
-  };
+  } as echarts.EChartsOption;
 }
 
-function windChart(dates: string[], values: number[]) {
+function windChart(dates: string[], values: number[]): echarts.EChartsOption {
   return {
     tooltip: { trigger: 'axis' as const },
     grid: gridBase,
@@ -69,7 +69,7 @@ function windChart(dates: string[], values: number[]) {
       name: '风速', type: 'line', data: values, smooth: true, areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(14, 246, 190, 0.25)' }, { offset: 1, color: 'rgba(14, 246, 190, 0.02)' }]) },
       lineStyle: { color: '#0ef6be', width: 2 }, itemStyle: { color: '#0ef6be' }, symbol: 'circle', symbolSize: 4,
     }],
-  };
+  } as echarts.EChartsOption;
 }
 
 export default function TenDayWeatherPanel({ data, height = 640 }: Props) {
@@ -87,7 +87,7 @@ export default function TenDayWeatherPanel({ data, height = 640 }: Props) {
     const sunshines = sorted.map((d) => Math.round(sunshineMinutes(d.sunrise, d.sunset) / 6) / 10);
     const winds = sorted.map((d) => d.windSpeed);
 
-    const charts: { el: HTMLDivElement | null; option: any }[] = [
+    const charts: { el: HTMLDivElement | null; option: echarts.EChartsOption }[] = [
       { el: tRef.current, option: tempPrecipChart(dates, highs, lows, avgs, precips) },
       { el: sRef.current, option: sunshineChart(dates, sunshines) },
       { el: wRef.current, option: windChart(dates, winds) },

@@ -36,9 +36,12 @@ export function useDataFetch<T>(url: string): UseDataFetchResult<T> {
   }, [url]);
 
   useEffect(() => {
-    fetchData();
+    const initialLoad = window.setTimeout(() => { void fetchData(); }, 0);
     intervalRef.current = setInterval(() => fetchData(true), REFRESH_INTERVAL_MS);
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
+    return () => {
+      window.clearTimeout(initialLoad);
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
   }, [fetchData]);
 
   const refresh = useCallback(() => fetchData(true), [fetchData]);

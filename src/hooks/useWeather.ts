@@ -58,7 +58,8 @@ export function useWeather(city: string): UseWeatherResult {
 
   useEffect(() => {
     cityRef.current = city;
-    load(false);
+    const initialLoad = window.setTimeout(() => { void load(false); }, 0);
+    return () => window.clearTimeout(initialLoad);
   }, [city, load]);
 
   const refresh = useCallback(() => {

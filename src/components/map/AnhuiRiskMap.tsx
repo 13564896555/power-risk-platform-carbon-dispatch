@@ -18,6 +18,26 @@ interface Props {
   pieData?: NewEnergyCapacity[] | null;
 }
 
+interface MapEventParams {
+  componentType?: string;
+  name?: string;
+}
+
+interface CustomRenderApi {
+  value: (index: number) => unknown;
+  coord: (value: [number, number]) => unknown;
+}
+
+interface CapacityPoint {
+  name: string;
+  lng: number;
+  lat: number;
+  existing: number;
+  underConst: number;
+  tLng?: number;
+  tLat?: number;
+}
+
 export default function AnhuiRiskMap({ data, onCityClick, height, neutral = false, pieData = null }: Props) {
   const chartRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<echarts.ECharts | null>(null);
@@ -37,7 +57,7 @@ export default function AnhuiRiskMap({ data, onCityClick, height, neutral = fals
 
         if (onCityClick) {
           instanceRef.current.off('click');
-          instanceRef.current.on('click', (params: any) => {
+          instanceRef.current.on('click', (params: MapEventParams) => {
             if (params.componentType === 'series' && params.name) {
               const city = data.find((d) => d.name === params.name);
               if (city) onCityClick(city);
@@ -50,13 +70,13 @@ export default function AnhuiRiskMap({ data, onCityClick, height, neutral = fals
           value: neutral ? 0 : d.riskScore,
         }));
 
-        const option: any = {
+        const option = {
           tooltip: {
             trigger: 'item',
             backgroundColor: 'rgba(13, 19, 33, 0.95)',
             borderColor: '#1a2640',
             textStyle: { color: '#e2e8f0', fontSize: 12 },
-            formatter: (params: any) => {
+            formatter: (params: MapEventParams) => {
               if (!params.name) return '';
               const city = data.find((d) => d.name === params.name);
               if (!city) return params.name;
@@ -109,7 +129,7 @@ export default function AnhuiRiskMap({ data, onCityClick, height, neutral = fals
               fontWeight: neutral ? 500 : 600,
             },
           }],
-        };
+        } as unknown as echarts.EChartsOption & { visualMap?: unknown; series: Array<Record<string, unknown>> };
 
         if (!neutral) {
           option.visualMap = {
@@ -136,7 +156,7 @@ export default function AnhuiRiskMap({ data, onCityClick, height, neutral = fals
           }
 
           // Build raw data: [lng, lat, existing, underConstruction, cityName]
-          const raw: Array<{ name: string; lng: number; lat: number; existing: number; underConst: number }> = [];
+          const raw: CapacityPoint[] = [];
           for (const item of pieData) {
             const center = centerMap.get(item.city);
             if (center) {
@@ -155,12 +175,12 @@ export default function AnhuiRiskMap({ data, onCityClick, height, neutral = fals
           const LABEL_LAT_MIN = 29.6;
           const LABEL_LAT_MAX = 34.2;
 
-          function assignTargets(group: typeof raw, targetLng: number) {
+          function assignTargets(group: CapacityPoint[], targetLng: number) {
             const n = group.length;
             group.forEach((d, i) => {
               const frac = n <= 1 ? 0.5 : i / (n - 1);
-              (d as any).tLng = targetLng;
-              (d as any).tLat = LABEL_LAT_MAX - frac * (LABEL_LAT_MAX - LABEL_LAT_MIN);
+              d.tLng = targetLng;
+              d.tLat = LABEL_LAT_MAX - frac * (LABEL_LAT_MAX - LABEL_LAT_MIN);
             });
           }
 
@@ -177,18 +197,18 @@ export default function AnhuiRiskMap({ data, onCityClick, height, neutral = fals
             silent: true,
             data: allData.map((d) => ({
               name: d.name,
-              value: [d.lng, d.lat, d.existing, d.underConst, (d as any).tLng, (d as any).tLat],
+              value: [d.lng, d.lat, d.existing, d.underConst, d.tLng ?? d.lng, d.tLat ?? d.lat],
             })),
-            renderItem: function (_params: any, api: any) {
-              const lng = api.value(0) as number;
-              const lat = api.value(1) as number;
-              const existing = api.value(2) as number;
-              const underConstruction = api.value(3) as number;
+            renderItem: function (_params: unknown, api: CustomRenderApi) {
+              const lng = Number(api.value(0));
+              const lat = Number(api.value(1));
+              const existing = Number(api.value(2));
+              const underConstruction = Number(api.value(3));
               const total = existing + underConstruction;
               if (total <= 0) return null;
 
-              const tLng = api.value(4) as number;
-              const tLat = api.value(5) as number;
+              const tLng = Number(api.value(4));
+              const tLat = Number(api.value(5));
 
               const pos = api.coord([lng, lat]) as [number, number];
               const target = api.coord([tLng, tLat]) as [number, number];
@@ -208,7 +228,7 @@ export default function AnhuiRiskMap({ data, onCityClick, height, neutral = fals
               const pieOX = -dirX * (r * 0.15);
               const pieOY = -dirY * (r * 0.15);
 
-              const children: any[] = [
+              const children: Record<string, unknown>[] = [
                 {
                   type: 'sector',
                   shape: { cx: pieOX, cy: pieOY, r, r0: 0,
