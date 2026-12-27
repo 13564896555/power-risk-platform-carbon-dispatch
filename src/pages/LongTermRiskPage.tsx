@@ -4,70 +4,60 @@ import AnhuiRiskMap from '../components/map/AnhuiRiskMap';
 import MapLegend from '../components/map/MapLegend';
 import RiskTimeline from '../components/charts/RiskTimeline';
 import StatCard from '../components/common/StatCard';
-import type { LongTermRisk, RiskLevel } from '../types';
+import type { LongTermRisk } from '../types';
 import { RISK_COLORS, RISK_LABELS } from '../types';
-import { ANHUI_CITIES } from '../utils/constants';
-import { getCityFactorScore } from '../utils/mockData';
-
-function generateMockLongTerm(): LongTermRisk[] {
-  const result: LongTermRisk[] = [];
-  ANHUI_CITIES.forEach((city) => {
-    for (let year = 2026; year <= 2035; year++) {
-      const baseScore = 20 + (city.charCodeAt(1) % 35) + (year - 2026) * 2.5;
-      const factorScore = getCityFactorScore(city);
-      const score = Math.min(95, Math.max(5, baseScore + (factorScore - 50) * 0.08));
-      let riskLevel: RiskLevel = 'low';
-      if (score >= 80) riskLevel = 'critical';
-      else if (score >= 60) riskLevel = 'high';
-      else if (score >= 40) riskLevel = 'medium';
-      else if (score >= 20) riskLevel = 'moderate';
-      result.push({
-        city,
-        forecastYear: year,
-        riskLevel,
-        riskScore: Math.round(score * 10) / 10,
-        supplyDemandGap: Math.max(0, Math.round((score - 30) * 18 * (0.9 + (factorScore % 10) / 100))),
-        confidence: Math.round((78 + ((factorScore + year) % 17)) * 10) / 10,
-      });
-    }
-  });
-  return result;
-}
+import { useReplayData } from '../hooks/useReplayData';
+import { availableYears, buildReplayYearRisks } from '../services/replayData';
 
 const rightPanelAccent = 'rgba(240, 165, 0, 0.5)';
 
 export default function LongTermRiskPage() {
-  const mockData = useMemo(() => generateMockLongTerm(), []);
-  const [selectedYear, setSelectedYear] = useState(2030);
+  const { data: replayData, loading, error } = useReplayData();
+  const years = useMemo(() => availableYears(replayData), [replayData]);
+  const [selectedYear, setSelectedYear] = useState(2025);
+  const activeYear = years.includes(selectedYear) ? selectedYear : (years.at(-1) ?? selectedYear);
   const [selectedCity, setSelectedCity] = useState('合肥市');
+  const replayRisks = useMemo(
+    () => replayData ? buildReplayYearRisks(replayData.cities, activeYear) : [],
+    [replayData, activeYear],
+  );
 
   const yearData = useMemo(() =>
-    mockData.filter((d) => d.forecastYear === selectedYear).map((d) => ({
+    replayRisks.filter((d) => d.forecastYear === activeYear).map((d) => ({
       name: d.city,
       riskScore: d.riskScore,
       riskLevel: d.riskLevel,
     })),
-  [mockData, selectedYear]);
+  [replayRisks, activeYear]);
 
   const cityData = useMemo(() =>
-    mockData.filter((d) => d.city === selectedCity).sort((a, b) => a.forecastYear - b.forecastYear),
-  [mockData, selectedCity]);
+    replayData
+      ? years.map((year) => buildReplayYearRisks(replayData.cities, year).find((d) => d.city === selectedCity)).filter((d): d is LongTermRisk => Boolean(d))
+      : [],
+  [replayData, years, selectedCity]);
 
   const cityRanking = useMemo(() =>
     [...yearData].sort((a, b) => b.riskScore - a.riskScore),
   [yearData]);
 
-  const selectedCityYearData = mockData.find((d) => d.city === selectedCity && d.forecastYear === selectedYear);
+  const selectedCityYearData = replayRisks.find((d) => d.city === selectedCity && d.forecastYear === activeYear);
+
+  if (loading) {
+    return <DataPanel title="安徽省两年回放风险地图" accent="cyan"><div style={{ padding: 30, color: 'var(--text-dim)', textAlign: 'center' }}>正在加载两年供需回放...</div></DataPanel>;
+  }
+  if (error || !replayData) {
+    return <DataPanel title="安徽省两年回放风险地图" accent="cyan"><div style={{ padding: 30, color: 'var(--accent-red)', textAlign: 'center' }}>两年回放数据加载失败：{error ?? '暂无数据'}</div></DataPanel>;
+  }
 
   return (
     <div style={{ display: 'flex', gap: 20, height: '100%' }}>
       {/* Left: Map */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <DataPanel title="安徽省中长期供需风险地图" accent="cyan" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <DataPanel title="安徽省两年供需风险回放地图" accent="cyan" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexShrink: 0 }}>
             <MapLegend />
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 11, color: 'var(--text-dim)', letterSpacing: 0.5 }}>预测年份</span>
+              <span style={{ fontSize: 11, color: 'var(--text-dim)', letterSpacing: 0.5 }}>回放年份</span>
               <select
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(Number(e.target.value))}
@@ -83,7 +73,7 @@ export default function LongTermRiskPage() {
                   borderRadius: 1,
                 }}
               >
-                {Array.from({ length: 10 }, (_, i) => 2026 + i).map((y) => (
+                {years.map((y) => (
                   <option key={y} value={y}>{y}年</option>
                 ))}
               </select>
@@ -115,7 +105,7 @@ export default function LongTermRiskPage() {
         }} />
 
         <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 20, padding: 16 }}>
-          <DataPanel title={`${selectedCity} · 风险详情 (${selectedYear}年)`} accent="amber">
+          <DataPanel title={`${selectedCity} · 风险详情 (${activeYear}年回放)`} accent="amber">
             {selectedCityYearData && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <StatCard
@@ -134,7 +124,7 @@ export default function LongTermRiskPage() {
                   {RISK_LABELS[selectedCityYearData.riskLevel]}
                 </div>
                 <StatCard label="供需缺口" value={selectedCityYearData.supplyDemandGap} unit="MW" />
-                <StatCard label="预测置信度" value={selectedCityYearData.confidence} unit="%" />
+                <StatCard label="回放覆盖度" value={selectedCityYearData.confidence} unit="%" />
               </div>
             )}
           </DataPanel>

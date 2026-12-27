@@ -4,48 +4,41 @@ import DataPanel from '../components/common/DataPanel';
 import StatCard from '../components/common/StatCard';
 import type { RiskLevel } from '../types';
 import { RISK_COLORS, RISK_LABELS } from '../types';
-import { ANHUI_CITIES } from '../utils/constants';
-import { getCityFactorScore } from '../utils/mockData';
+import { useReplayData } from '../hooks/useReplayData';
+import { availableYears, buildReplayYearRisks, buildWeeklyRisks, riskLevelFromScore } from '../services/replayData';
 
 const quickNavItems = [
   { path: '/factors', icon: '◉', title: '保供影响因素', desc: '天气 · 电源 · 负荷 · 因素分析', accent: 'cyan' as const },
-  { path: '/longterm', icon: '◬', title: '中长期风险分析', desc: '10年预测 · 趋势评估', accent: 'amber' as const },
+  { path: '/longterm', icon: '◬', title: '中长期风险分析', desc: '两年回放 · 趋势评估', accent: 'amber' as const },
   { path: '/shortterm', icon: '⚠', title: '短期风险预警', desc: '周度预警 · 供需缺口', accent: 'amber' as const },
   { path: '/carbon', icon: '♻', title: '低碳调度决策', desc: '情景模拟 · 减排量化', accent: 'cyan' as const },
 ];
 
 export default function OverviewPage() {
   const navigate = useNavigate();
+  const { data: replayData, loading: replayLoading, error: replayError } = useReplayData();
+  const years = useMemo(() => availableYears(replayData), [replayData]);
+  const latestYear = years.at(-1) ?? 2025;
 
   const longTermSummary = useMemo(() => {
-    const cityScores = ANHUI_CITIES.map((city) => {
-      let total = 0;
-      for (let year = 2026; year <= 2035; year++) {
-        const baseScore = 20 + (city.charCodeAt(1) % 35) + (year - 2026) * 2.5;
-        const score = Math.min(95, Math.max(5, baseScore + (getCityFactorScore(city) - 50) * 0.08));
-        total += score;
-      }
-      return { city, score: Math.round((total / 10) * 10) / 10 };
-    });
+    const cityScores = replayData
+      ? buildReplayYearRisks(replayData.cities, latestYear).map((risk) => ({ city: risk.city, score: risk.riskScore, level: risk.riskLevel }))
+      : [];
     const avgScore = cityScores.reduce((s, c) => s + c.score, 0) / cityScores.length;
-    const criticalCities = cityScores.filter((c) => c.score >= 80).length;
-    const highCities = cityScores.filter((c) => c.score >= 60 && c.score < 80).length;
-    return { avgScore: Math.round(avgScore * 10) / 10, criticalCities, highCities, cityScores };
-  }, []);
+    const criticalCities = cityScores.filter((c) => c.level === 'critical').length;
+    const highCities = cityScores.filter((c) => c.level === 'high').length;
+    return { avgScore: Number.isFinite(avgScore) ? Math.round(avgScore * 10) / 10 : 0, criticalCities, highCities, cityScores };
+  }, [replayData, latestYear]);
 
   const shortTermSummary = useMemo(() => {
-    const cityAlerts = ANHUI_CITIES.map((city) => {
-      const score = Math.min(95, Math.max(5, 25 + (city.charCodeAt(2) % 40) + (getCityFactorScore(city) - 50) * 0.12));
-      let level: RiskLevel = 'low';
-      if (score >= 80) level = 'critical';
-      else if (score >= 60) level = 'high';
-      else if (score >= 40) level = 'medium';
-      else if (score >= 20) level = 'moderate';
-      return { city, score: Math.round(score * 10) / 10, level };
-    });
+    const weekly = replayData ? buildWeeklyRisks(replayData.cities, latestYear) : [];
+    const latestWeek = weekly.at(-1)?.weekStart;
+    const cityAlerts = weekly.filter((item) => item.weekStart === latestWeek).map((item) => ({ city: item.city, score: item.riskScore, level: riskLevelFromScore(item.riskScore) }));
     const alertCount = cityAlerts.filter((c) => c.level === 'critical' || c.level === 'high').length;
     return { alertCount, cityAlerts };
-  }, []);
+  }, [replayData, latestYear]);
+
+  const replayStatus = replayLoading ? '● 加载中' : replayError ? '● 异常' : replayData ? '● 已加载' : '● 等待数据';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -128,7 +121,7 @@ export default function OverviewPage() {
               <span>天气接口</span><span style={{ color: 'var(--accent-cyan)' }}>● 已连接</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>低碳优化引擎</span><span style={{ color: 'var(--accent-cyan)' }}>● 已就绪</span>
+              <span>两年回放数据</span><span style={{ color: replayError ? 'var(--accent-red)' : 'var(--accent-cyan)' }}>{replayStatus}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span>刷新间隔</span><span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>60 min</span>
@@ -136,7 +129,7 @@ export default function OverviewPage() {
           </div>
 
           <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 8, letterSpacing: 1, textTransform: 'uppercase' }}>
-            城市风险排名 · 十年平均
+            城市风险排名 · {latestYear} 年回放
           </div>
           <div style={{ maxHeight: 240, overflow: 'auto' }}>
             {longTermSummary.cityScores

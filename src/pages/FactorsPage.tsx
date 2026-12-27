@@ -11,9 +11,10 @@ import { ANHUI_CITIES } from '../utils/constants';
 import {
   generatePowerStructure, generateLoadStructure,
   generateFactorAnalysis, getCityFactorScore, getCityFactorLevel,
-  generateNewEnergyCapacity,
-} from '../utils/mockData';
+} from '../utils/deterministicModelData';
 import { useWeather } from '../hooks/useWeather';
+import { useReplayData } from '../hooks/useReplayData';
+import { availableYears, buildReplayYearRisks } from '../services/replayData';
 
 function toWeatherData(city: string, curr: NonNullable<ReturnType<typeof useWeather>['current']>): WeatherData {
   return {
@@ -60,6 +61,13 @@ function renderCorners(c: string) {
 export default function FactorsPage() {
   const [selectedCity, setSelectedCity] = useState('合肥市');
   const [tab, setTab] = useState<'weather' | 'power'>('weather');
+  const { data: replayData } = useReplayData();
+  const replayYears = useMemo(() => availableYears(replayData), [replayData]);
+  const replayYear = replayYears.at(-1) ?? 2025;
+  const replayRisks = useMemo(
+    () => replayData ? buildReplayYearRisks(replayData.cities, replayYear) : [],
+    [replayData, replayYear],
+  );
   const {
     current: realWeather,
     history: realHistory,
@@ -68,17 +76,23 @@ export default function FactorsPage() {
     error: weatherError,
   } = useWeather(selectedCity);
 
-  const mapData = useMemo(() =>
-    ANHUI_CITIES.map((city) => ({
+  const mapData = useMemo(() => ANHUI_CITIES.map((city) => {
+    const replayRisk = replayRisks.find((risk) => risk.city === city);
+    return {
       name: city,
-      riskScore: getCityFactorScore(city),
-      riskLevel: getCityFactorLevel(city),
-    })),
-  []);
+      riskScore: replayRisk?.riskScore ?? getCityFactorScore(city),
+      riskLevel: replayRisk?.riskLevel ?? getCityFactorLevel(city),
+    };
+  }), [replayRisks]);
 
-  const pieData = useMemo<NewEnergyCapacity[]>(() =>
-    ANHUI_CITIES.map((city) => generateNewEnergyCapacity(city)),
-  []);
+  const pieData = useMemo<NewEnergyCapacity[]>(() => ANHUI_CITIES.map((city) => {
+    const capacity = replayData?.cities.find((item) => item.city === city)?.capacity;
+    return {
+      city,
+      existing: capacity ? capacity.pvMW + capacity.windMW : 0,
+      underConstruction: 0,
+    };
+  }), [replayData]);
 
   const weatherCurrent = useMemo<WeatherData | null>(() => {
     if (realWeather) return toWeatherData(selectedCity, realWeather);
@@ -106,8 +120,23 @@ export default function FactorsPage() {
     return result;
   }, [realExtremes, selectedCity]);
 
-  const powerStructure = useMemo(() => generatePowerStructure(selectedCity), [selectedCity]);
-  const loadStructure = useMemo(() => generateLoadStructure(selectedCity), [selectedCity]);
+  const powerStructure = useMemo(() => {
+    const capacity = replayData?.cities.find((item) => item.city === selectedCity)?.capacity;
+    if (!capacity) return generatePowerStructure(selectedCity);
+    const thermal = Math.round(capacity.thermalMW);
+    const wind = Math.round(capacity.windMW);
+    const solar = Math.round(capacity.pvMW);
+    return { city: selectedCity, thermal, hydro: 0, wind, solar, nuclear: 0, total: thermal + wind + solar };
+  }, [replayData, selectedCity]);
+  const loadStructure = useMemo(() => {
+    const baseLoad = replayData?.cities.find((item) => item.city === selectedCity)?.capacity.baseLoadMW;
+    if (!baseLoad) return generateLoadStructure(selectedCity);
+    const industrial = Math.round(baseLoad * 0.52);
+    const residential = Math.round(baseLoad * 0.22);
+    const commercial = Math.round(baseLoad * 0.18);
+    const agricultural = Math.max(0, Math.round(baseLoad - industrial - residential - commercial));
+    return { city: selectedCity, industrial, residential, commercial, agricultural, total: industrial + residential + commercial + agricultural };
+  }, [replayData, selectedCity]);
   const factorAnalysis = useMemo(() => generateFactorAnalysis(selectedCity), [selectedCity]);
 
   return (
@@ -234,10 +263,10 @@ export default function FactorsPage() {
 
           {tab === 'power' && (
             <>
-              <DataPanel title="电源结构占比" accent="amber">
+              <DataPanel title="两年回放电源容量（MW）" accent="amber">
                 <StructureChart power={powerStructure} />
               </DataPanel>
-              <DataPanel title="负荷结构分布" accent="amber">
+              <DataPanel title="负荷结构分布（模型基数）" accent="amber">
                 <StructureChart load={loadStructure} />
               </DataPanel>
             </>
@@ -247,3 +276,4 @@ export default function FactorsPage() {
     </div>
   );
 }
+

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T23:19:05",
+  "generatedAt": "2025-12-31T23:59:59+08:00",
   "window": {
     "startDate": "2024-01-01",
     "endDate": "2025-12-31",
@@ -50,20 +50,20 @@
   },
   "checksums": {
     "weather-history-two-year.json": {
-      "bytes": 4473721,
-      "sha256": "d42cd4cd4a4fe2a3550f662a664183c3d76e1dcd46bb1d33db2969bde8e3f563"
+      "bytes": 4473727,
+      "sha256": "b2a97cb32198ecf9d069faf42f8890e6c2b8da2f7b7f6d4703427691a1aae784"
     },
     "two-year-supply-demand.json": {
-      "bytes": 5063548,
-      "sha256": "b00b40723a4c0f6704e48c6d2836e538dbe7c7477a95e5f82bcb4aa46aa51e64"
+      "bytes": 5063554,
+      "sha256": "d76886e9ddd2fa2bf629e75fb5ab9f6b2b7ff538164b33cc48295610360f5403"
     },
     "two-year-validation.json": {
-      "bytes": 5843,
-      "sha256": "b15af1be6561850aa0a6338395e485091587504f3620facd659ae3145d28284b"
+      "bytes": 5849,
+      "sha256": "04f9a0eb149d8ed781702036ddbbae7d4dfd8a5b469c38ade35db61276d28b6d"
     },
     "two-year-hourly-supply-demand.csv.gz": {
       "bytes": 7860142,
-      "sha256": "f6d757397fad490a6cbf558d61403f5151d9a9673e9b25c925ad11e802f22680"
+      "sha256": "8c1adf601322ecdc1128245aec8adeadb44091ac74d0d55518d67321bbdf06be"
     }
   }
 }

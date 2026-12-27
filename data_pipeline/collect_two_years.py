@@ -58,6 +58,7 @@ from models.wind_model import calc_wind_power  # noqa: E402
 START_DATE = os.getenv("START_DATE", "2024-01-01")
 END_DATE = os.getenv("END_DATE", "2025-12-31")
 TIMEZONE = "Asia/Shanghai"
+GENERATED_AT = os.getenv("GENERATED_AT", f"{END_DATE}T23:59:59+08:00")
 API_URL = "https://archive-api.open-meteo.com/v1/archive"
 
 # 安徽省全社会用电量，单位为亿千瓦时。
@@ -399,7 +400,7 @@ def validate(all_cities: list[dict], raw_hourly: dict[str, list[dict]], model_ho
 
     return {
         "metadata": {
-            "generatedAt": datetime.now().isoformat(timespec="seconds"),
+            "generatedAt": GENERATED_AT,
             "startDate": START_DATE,
             "endDate": END_DATE,
             "timezone": TIMEZONE,
@@ -520,7 +521,7 @@ def main() -> None:
     province_monthly = monthly_supply(model_hourly)
     validation = validate(supply_output, raw_hourly, model_hourly, calibration)
     metadata = {
-        "generatedAt": datetime.now().isoformat(timespec="seconds"),
+        "generatedAt": GENERATED_AT,
         "startDate": START_DATE,
         "endDate": END_DATE,
         "timezone": TIMEZONE,

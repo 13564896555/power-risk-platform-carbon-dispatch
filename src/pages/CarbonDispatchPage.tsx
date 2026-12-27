@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import DataPanel from '../components/common/DataPanel';
 import StatCard from '../components/common/StatCard';
+import { useReplayData } from '../hooks/useReplayData';
 
-const scenarios = [
-  { id: 'baseline', name: '基准运行', note: '当前调度策略', renewable: 38, shift: 0, reserve: 12 },
-  { id: 'balanced', name: '低碳平衡', note: '推荐方案', renewable: 52, shift: 8, reserve: 15 },
-  { id: 'extreme', name: '极端高温', note: '保供优先', renewable: 44, shift: 4, reserve: 20 },
+const scenarioTemplates = [
+  { id: 'baseline', name: '基准运行', note: '两年回放基线', delta: 0, shift: 0, reserve: 12 },
+  { id: 'balanced', name: '低碳平衡', note: '在回放基线上提升新能源消纳', delta: 4, shift: 8, reserve: 15 },
+  { id: 'extreme', name: '极端高温', note: '保供优先并保留安全裕度', delta: 2, shift: 4, reserve: 20 },
 ] as const;
 
 const hourlyLoad = [62, 58, 55, 53, 52, 55, 66, 78, 84, 88, 90, 92, 89, 87, 86, 88, 94, 100, 98, 91, 84, 78, 70, 65];
@@ -21,13 +22,23 @@ function calculateDispatch(renewableBase: number, shift: number, reserve: number
 }
 
 export default function CarbonDispatchPage() {
+  const { data: replayData } = useReplayData();
+  const replayBaseline = useMemo(() => {
+    const rows = replayData?.provinceDaily.filter((row) => row.date.startsWith('2025-')) ?? [];
+    if (rows.length === 0) return 12.7;
+    return rows.reduce((sum, row) => sum + row.renewableShare, 0) / rows.length;
+  }, [replayData]);
+  const scenarios = useMemo(() => scenarioTemplates.map((item) => ({
+    ...item,
+    renewable: Math.round((replayBaseline + item.delta) * 10) / 10,
+  })), [replayBaseline]);
   const [scenarioId, setScenarioId] = useState<string>('balanced');
   const [shift, setShift] = useState(8);
   const [reserve, setReserve] = useState(15);
   const scenario = scenarios.find((item) => item.id === scenarioId) ?? scenarios[1];
 
   const result = useMemo(() => calculateDispatch(scenario.renewable, shift, reserve, scenario.shift), [scenario, shift, reserve]);
-  const baseline = useMemo(() => calculateDispatch(scenarios[0].renewable, scenarios[0].shift, scenarios[0].reserve, scenarios[0].shift), []);
+  const baseline = useMemo(() => calculateDispatch(scenarios[0].renewable, scenarios[0].shift, scenarios[0].reserve, scenarios[0].shift), [scenarios]);
 
   const downloadResult = () => {
     const rows = [
@@ -60,7 +71,7 @@ export default function CarbonDispatchPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button onClick={downloadResult} style={{ border: '1px solid var(--accent-cyan)', color: 'var(--accent-cyan)', background: 'rgba(14,246,190,0.06)', padding: '8px 12px', cursor: 'pointer', fontSize: 11 }}>导出方案 CSV</button>
           <button onClick={() => window.open('/model-card.json', '_blank', 'noopener,noreferrer')} style={{ border: '1px solid var(--border-color)', color: 'var(--text-secondary)', background: 'transparent', padding: '8px 12px', cursor: 'pointer', fontSize: 11 }}>查看模型卡</button>
-          <div style={{ color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>MODEL v1.1 · 可解释优化</div>
+          <div style={{ color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>MODEL v1.2 · 回放校准</div>
         </div>
       </div>
 
@@ -128,7 +139,7 @@ export default function CarbonDispatchPage() {
           </table>
         </div>
         <div className="carbon-formula" style={{ marginTop: 14, padding: '12px 14px', background: 'rgba(240,165,0,0.05)', borderLeft: '2px solid var(--accent-amber)', color: 'var(--text-secondary)', fontSize: 11, lineHeight: 1.8 }}>
-          <strong style={{ color: 'var(--accent-amber)' }}>模型口径：</strong>新能源消纳率 = 新能源有效出力 / 总负荷。碳排放因子随新能源占比和负荷转移下降。年减排潜力按基准因子与方案因子的差额 × 24 小时 × 365 天 × 负荷基数估算。备用率是安全约束，低碳收益必须在供电韧性评分不低于 80 的条件下解释。
+          <strong style={{ color: 'var(--accent-amber)' }}>模型口径：</strong>基准新能源消纳率取 2025 年两年回放均值（当前 {replayBaseline.toFixed(1)}%）。方案在回放基线上调整新能源消纳和可转移负荷比例。碳排放因子随新能源占比和负荷转移下降。年减排潜力按基准因子与方案因子的差额 × 24 小时 × 365 天 × 负荷基数估算。备用率是安全约束，低碳收益必须在供电韧性评分不低于 80 的条件下解释。
         </div>
       </DataPanel>
     </div>
