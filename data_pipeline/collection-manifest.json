@@ -1,0 +1,42 @@
+{
+  "generatedAt": "2026-12-27T22:41:44",
+  "window": {
+    "startDate": "2024-01-01",
+    "endDate": "2025-12-31",
+    "timezone": "Asia/Shanghai"
+  },
+  "source": {
+    "name": "Open-Meteo Historical Weather API",
+    "url": "https://open-meteo.com/en/docs/historical-weather-api",
+    "apiUrl": "https://archive-api.open-meteo.com/v1/archive",
+    "variables": [
+      "temperature_2m",
+      "relative_humidity_2m",
+      "precipitation",
+      "cloud_cover",
+      "wind_speed_10m",
+      "shortwave_radiation",
+      "weather_code"
+    ]
+  },
+  "officialBenchmarks": [
+    {
+      "year": 2024,
+      "value": 3597.9,
+      "unit": "亿千瓦时",
+      "url": "https://www.95598.cn/omg-static/omg-static/99303121448119169026000674496133.pdf"
+    },
+    {
+      "year": 2025,
+      "value": 3736.0,
+      "unit": "亿千瓦时",
+      "url": "https://www.ahwnhb.com/info/2112/374412.htm"
+    }
+  ],
+  "outputs": [
+    "public/data/weather-history-two-year.json",
+    "public/data/two-year-supply-demand.json",
+    "public/data/two-year-validation.json",
+    "validation-dashboard/validation-data.json"
+  ]
+}
