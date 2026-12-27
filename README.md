@@ -22,6 +22,30 @@ npm run dev
 
 生产构建使用 `npm run build`。
 
+## 两年数据回放与独立验证
+
+仓库已附带 2024-01-01 至 2025-12-31 的两年逐小时气象回放和模型计算结果，覆盖安徽 16 个地市，每市 17,544 个小时。气象变量来自 Open-Meteo Historical Weather API 的 ERA5 再分析，包含温度、湿度、降水、云量、风速、短波辐射和天气代码。
+
+- `data_pipeline/collect_two_years.py` 下载、清洗并运行供需模型
+- `public/data/weather-history-two-year.json` 两年每日气象特征
+- `public/data/two-year-supply-demand.json` 两年每日供需、缺口和风险结果
+- `public/data/two-year-validation.json` 验证指标和年度外样本结果
+- `validation-dashboard/index.html` 独立验证中心，不进入主平台页面
+
+运行数据管道前设置代理（如网络环境需要）：
+
+```bash
+python data_pipeline/collect_two_years.py
+```
+
+启动独立验证中心：
+
+```bash
+python -m http.server 4174 --directory validation-dashboard
+```
+
+验证中心的硬性指标包括数据完整率、供需恒等式误差、光伏和风电边界违规、2025 年外样本年度用电量误差。城市级负荷和电源出力是基于公开气象数据和参数化模型计算的估计值，不能表述为城市调度实测值。
+
 ## 关键文件
 
 - `src/pages/CarbonDispatchPage.tsx` 低碳调度决策沙盘
