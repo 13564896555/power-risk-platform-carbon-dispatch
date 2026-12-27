@@ -24,12 +24,13 @@ npm run dev
 
 ## 两年数据回放与独立验证
 
-仓库已附带 2024-01-01 至 2025-12-31 的两年逐小时气象回放和模型计算结果，覆盖安徽 16 个地市，每市 17,544 个小时。气象变量来自 Open-Meteo Historical Weather API 的 ERA5 再分析，包含温度、湿度、降水、云量、风速、短波辐射和天气代码。
+仓库已附带 2024-01-01 至 2025-12-31 的两年逐小时气象回放和模型计算结果，覆盖安徽 16 个地市，每市 17,544 个小时。气象变量来自 Open-Meteo Historical Weather API 显式指定的 ERA5 模型，包含温度、湿度、降水、云量、10m/100m 风速、短波辐射和天气代码。缺失字段会直接中止采集，不会静默填零。
 
 - `data_pipeline/collect_two_years.py` 下载、清洗并运行供需模型
 - `public/data/weather-history-two-year.json` 两年每日气象特征
 - `public/data/two-year-supply-demand.json` 两年每日供需、缺口和风险结果
 - `public/data/two-year-hourly-supply-demand.csv.gz` 两年逐小时模型结果压缩归档
+- `public/data/two-year-hourly-weather.csv.gz` 两年逐小时气象输入压缩归档，可独立复算
 - `public/data/two-year-validation.json` 验证指标和年度外样本结果
 - `data_pipeline/checksums.json` 结果文件大小和 SHA-256 校验值
 - `validation-dashboard/index.html` 独立验证中心，不进入主平台页面
@@ -48,7 +49,7 @@ python data_pipeline/collect_two_years.py
 python -m http.server 4174 --directory validation-dashboard
 ```
 
-验证中心的硬性指标包括数据完整率、供需恒等式误差、光伏和风电边界违规、2025 年外样本年度用电量误差。城市级负荷和电源出力是基于公开气象数据和参数化模型计算的估计值，不能表述为城市调度实测值。
+验证中心的硬性指标包括数据完整率、供需恒等式误差、光伏和风电边界违规、气象输入缺失检查、2025 年外样本年度用电量误差。城市级负荷和电源出力是基于公开气象数据和参数化模型计算的估计值，不能表述为城市调度实测值。风电出力使用 100m 风速作为轮毂高度近似，负荷气象指数使用 10m 风速。
 
 ## 关键文件
 

@@ -9,12 +9,14 @@
     "name": "Open-Meteo Historical Weather API",
     "url": "https://open-meteo.com/en/docs/historical-weather-api",
     "apiUrl": "https://archive-api.open-meteo.com/v1/archive",
+    "model": "era5",
     "variables": [
       "temperature_2m",
       "relative_humidity_2m",
       "precipitation",
       "cloud_cover",
       "wind_speed_10m",
+      "wind_speed_100m",
       "shortwave_radiation",
       "weather_code"
     ]
@@ -38,6 +40,7 @@
     "public/data/two-year-supply-demand.json",
     "public/data/two-year-validation.json",
     "public/data/two-year-hourly-supply-demand.csv.gz",
+    "public/data/two-year-hourly-weather.csv.gz",
     "validation-dashboard/validation-data.json",
     "data_pipeline/checksums.json"
   ],
@@ -50,20 +53,24 @@
   },
   "checksums": {
     "weather-history-two-year.json": {
-      "bytes": 4473727,
-      "sha256": "b2a97cb32198ecf9d069faf42f8890e6c2b8da2f7b7f6d4703427691a1aae784"
+      "bytes": 4903005,
+      "sha256": "2d4c84ba575245b3b57b92f78a3a4df4eb8579a9137188bd2d1395efb6484a0b"
     },
     "two-year-supply-demand.json": {
-      "bytes": 5063554,
-      "sha256": "d76886e9ddd2fa2bf629e75fb5ab9f6b2b7ff538164b33cc48295610360f5403"
+      "bytes": 5080780,
+      "sha256": "e667fdaffc55eea85d92a626dd4f37b4a15614711a140f021d996760380e8f25"
     },
     "two-year-validation.json": {
-      "bytes": 5849,
-      "sha256": "04f9a0eb149d8ed781702036ddbbae7d4dfd8a5b469c38ade35db61276d28b6d"
+      "bytes": 6228,
+      "sha256": "28fb720c639e2b9f6f509307daa52b6f76fb2923514b5dd69f0c99a241bef73f"
     },
     "two-year-hourly-supply-demand.csv.gz": {
-      "bytes": 7860142,
-      "sha256": "8c1adf601322ecdc1128245aec8adeadb44091ac74d0d55518d67321bbdf06be"
+      "bytes": 8851757,
+      "sha256": "a58b7966bde3015c04a442cd5f6617c1bac0596719f546af3eb9177e8f34f510"
+    },
+    "two-year-hourly-weather.csv.gz": {
+      "bytes": 3854024,
+      "sha256": "5c61f5e2ebf1d16a8da55b83500135b0026f483f9685db6a9021e1a2310bc303"
     }
   }
 }

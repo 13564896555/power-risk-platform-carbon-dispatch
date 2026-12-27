@@ -1,6 +1,6 @@
 {
   "modelName": "安徽省电力系统供需风险与低碳调度决策模型",
-  "version": "1.2.0",
+  "version": "1.4.0",
   "purpose": "在极端天气风险约束下比较新能源消纳与可转移负荷策略的相对效果",
   "scope": "基于两年公开气象回放的风险回放、方案筛选和离线复核，不替代电网实时调度指令",
   "dataWindow": {
@@ -8,8 +8,10 @@
     "endDate": "2025-12-31",
     "cities": 16,
     "hourlyRecords": 280704,
-    "weatherSource": "Open-Meteo Historical Weather API / ERA5 reanalysis",
-    "weatherVariables": ["temperature_2m", "relative_humidity_2m", "precipitation", "cloud_cover", "wind_speed_10m", "shortwave_radiation", "weather_code"]
+    "weatherSource": "Open-Meteo Historical Weather API / ERA5",
+    "weatherVariables": ["temperature_2m", "relative_humidity_2m", "precipitation", "cloud_cover", "wind_speed_10m", "wind_speed_100m", "shortwave_radiation", "weather_code"],
+    "hourlyWeatherArchive": "public/data/two-year-hourly-weather.csv.gz",
+    "hourlyModelArchive": "public/data/two-year-hourly-supply-demand.csv.gz"
   },
   "inputs": {
     "renewableShare": "新能源基准消纳率（%）",
@@ -31,12 +33,14 @@
     "备用率作为安全约束，低碳收益需要与韧性评分共同解读",
     "两年气象输入来自公开再分析数据，城市级负荷和出力由参数化模型计算",
     "安徽省 2024 年全社会用电量用于一次总量校准，2025 年用于外样本检验",
-    "接入站点实测、机组和线路数据后需要重新标定参数"
+    "接入站点实测、机组和线路数据后需要重新标定参数",
+    "风电出力使用100m风速作为轮毂高度近似，负荷气象指数使用10m风速",
+    "气象输入缺失字段直接判定为失败，不做静默零值填充"
   ],
   "validation": {
     "page": "validation-dashboard/index.html",
-    "hardChecks": ["数据完整率", "供需恒等式最大误差", "光伏出力边界违规小时", "风电出力边界违规小时", "2025 年度用电量外样本误差"],
-    "result": "5/5 hard checks passed",
+    "hardChecks": ["数据完整率", "供需恒等式最大误差", "光伏出力边界违规小时", "风电出力边界违规小时", "气象输入缺失或非数值小时", "2025 年度用电量外样本误差"],
+    "result": "6/6 hard checks passed",
     "diagnostic": "年度增速方向需要宏观经济趋势变量，当前仅作诊断"
   },
   "frontendDataBinding": {

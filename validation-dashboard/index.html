@@ -17,7 +17,7 @@
     .card { border:1px solid var(--line); background:rgba(16,30,45,.86); border-radius:14px; padding:18px; }
     .card h3 { margin:0 0 10px; font-size:14px; color:var(--muted); font-weight:500; }
     .value { font-size:28px; font-weight:700; }
-    .pass { color:var(--green); } .fail { color:var(--red); }
+    .pass { color:var(--green); } .fail { color:var(--red); } .diagnostic { color:var(--orange); }
     .section { margin-top:18px; border:1px solid var(--line); background:rgba(16,30,45,.86); border-radius:14px; padding:20px; }
     .section h2 { margin:0 0 16px; font-size:18px; }
     table { width:100%; border-collapse:collapse; font-size:14px; }
@@ -61,7 +61,7 @@
     <section class="section">
       <h2>复核范围与限制</h2>
       <div id="method"></div>
-      <p class="small">数据源、时间窗口、官方基准和生成文件记录在 data_pipeline/collection-manifest.json。天气数据来自 Open-Meteo 历史接口的 ERA5 再分析，无法替代气象站逐分钟实测。模型没有把潮流、网损、机组启停和辅助服务市场纳入计算。</p>
+      <p class="small">数据源、时间窗口、官方基准和生成文件记录在 data_pipeline/collection-manifest.json。天气数据来自 Open-Meteo 历史接口显式指定的 ERA5 模型，无法替代气象站逐分钟实测。风电出力使用 100m 风速作为轮毂高度近似，模型没有把潮流、网损、机组启停和辅助服务市场纳入计算。</p>
     </section>
   </main>
   <script>
@@ -76,7 +76,7 @@
         ['供需恒等式误差', data.metrics.find(x=>x.name==='供需恒等式最大误差')],
         ['2025 外样本误差', data.metrics.find(x=>x.name==='2025 年度用电量外样本误差')],
         ['年度增速诊断', data.metrics.find(x=>x.name==='年度增速方向诊断')],
-      ].map(([label,m])=>`<div class="card"><h3>${label}</h3><div class="value ${m.pass?'pass':'fail'}">${metricText(m)}</div><p>${m.pass?'通过':'需复核'}</p></div>`).join('');
+      ].map(([label,m])=>`<div class="card"><h3>${label}</h3><div class="value ${m.severity==='diagnostic'?'diagnostic':(m.pass?'pass':'fail')}\">${metricText(m)}</div><p>${m.severity==='diagnostic'?'诊断项 · 需继续标定':(m.pass?'通过':'需复核')}</p></div>`).join('');
       document.querySelector('#metrics').innerHTML = data.metrics.map(m=>`<tr><td>${m.name}</td><td>${metricText(m)}</td><td>${fmt(m.threshold,6)} ${m.unit}</td><td class="status ${m.severity==='diagnostic'?'':' '+(m.pass?'pass':'fail')} ${m.severity==='diagnostic'?'':' '} ">${m.severity==='diagnostic'?'DIAGNOSTIC':(m.pass?'PASS':'CHECK')}</td><td>${m.note||'规则校验'}</td></tr>`).join('');
       const a=data.annualCheck;
       document.querySelector('#annual').innerHTML=`<div class="bar-row"><span>2024 官方</span><div class="bar"><i style="width:${Math.min(100,a.official2024TWh/400*100)}%"></i></div><b>${fmt(a.official2024TWh)} TWh</b></div><div class="bar-row"><span>2024 模型</span><div class="bar"><i style="width:${Math.min(100,a.predicted2024TWh/400*100)}%"></i></div><b>${fmt(a.predicted2024TWh)} TWh</b></div><div class="bar-row"><span>2025 官方</span><div class="bar"><i style="width:${Math.min(100,a.official2025TWh/400*100)}%"></i></div><b>${fmt(a.official2025TWh)} TWh</b></div><div class="bar-row"><span>2025 模型</span><div class="bar"><i style="width:${Math.min(100,a.predicted2025TWh/400*100)}%"></i></div><b>${fmt(a.predicted2025TWh)} TWh</b></div><p>预测增速 ${fmt(a.predictedGrowthPct)}%，官方增速 ${fmt(a.officialGrowthPct)}%。</p>`;

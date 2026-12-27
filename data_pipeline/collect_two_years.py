@@ -1,8 +1,8 @@
 """采集两年气象数据，运行安徽 16 市供需模型，并生成独立验证结果。
 
 时间窗口默认是最近两个完整自然年 2024-01-01 至 2025-12-31。
-天气数据来自 Open-Meteo Historical Weather API 的 ERA5/ERA5-Land 再分析，
-每个城市抓取逐小时温度、湿度、降水、云量、风速、短波辐射和天气代码。
+天气数据来自 Open-Meteo Historical Weather API 的显式 ERA5 再分析模型，
+每个城市抓取逐小时温度、湿度、降水、云量、10m/100m 风速、短波辐射和天气代码。
 
 输出
   public/data/weather-history-two-year.json       每日气象特征
@@ -60,6 +60,7 @@ END_DATE = os.getenv("END_DATE", "2025-12-31")
 TIMEZONE = "Asia/Shanghai"
 GENERATED_AT = os.getenv("GENERATED_AT", f"{END_DATE}T23:59:59+08:00")
 API_URL = "https://archive-api.open-meteo.com/v1/archive"
+OPEN_METEO_MODEL = os.getenv("OPEN_METEO_MODEL", "era5")
 
 # 安徽省全社会用电量，单位为亿千瓦时。
 # 2024 来源：国网安徽省电力有限公司公开监管信息。
@@ -72,6 +73,7 @@ WEATHER_FIELDS = (
     "precipitation",
     "cloud_cover",
     "wind_speed_10m",
+    "wind_speed_100m",
     "shortwave_radiation",
     "weather_code",
 )
@@ -121,6 +123,8 @@ def build_url(lat: float, lon: float) -> str:
         "temperature_unit": "celsius",
         "wind_speed_unit": "kmh",
         "precipitation_unit": "mm",
+        "models": OPEN_METEO_MODEL,
+        "cell_selection": "nearest",
     }
     return f"{API_URL}?{urllib.parse.urlencode(query)}"
 
@@ -170,6 +174,9 @@ def daily_weather(records: list[dict]) -> list[dict]:
         winds = [r["windSpeed"] for r in rows]
         ghi = [r["ghi"] for r in rows]
         rain_hours = sum(1 for r in rows if r["precipitation"] > 0.1)
+        weather_codes = [r["weatherCode"] for r in rows]
+        code_counts = {code: weather_codes.count(code) for code in set(weather_codes)}
+        weather_code_mode = min(code for code, count in code_counts.items() if count == max(code_counts.values()))
         result.append({
             "date": day,
             "avgTemp": round(average(temps), 2),
@@ -177,12 +184,13 @@ def daily_weather(records: list[dict]) -> list[dict]:
             "minTemp": round(min(temps), 2),
             "precipitation": round(precip, 2),
             "avgWindSpeed": round(average(winds), 2),
+            "avgWindSpeed100m": round(average([r["windSpeed100m"] for r in rows]), 2),
             "avgGhi": round(average(ghi), 2),
             "maxGhi": round(max(ghi), 2),
             "rainHours": rain_hours,
             "heatwave": max(temps) >= 35,
             "coldwave": min(temps) <= -5,
-            "weatherCodeMode": int(round(average([r["weatherCode"] for r in rows]))),
+            "weatherCodeMode": weather_code_mode,
         })
     return result
 
@@ -190,7 +198,7 @@ def daily_weather(records: list[dict]) -> list[dict]:
 def load_raw_city(city: dict) -> list[dict]:
     cache_dir = ROOT / "data_pipeline" / "raw"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    cache_file = cache_dir / f"{city['city_id']}_{START_DATE}_{END_DATE}.json"
+    cache_file = cache_dir / f"{city['city_id']}_{START_DATE}_{END_DATE}_{OPEN_METEO_MODEL}.json"
     if cache_file.exists():
         payload = json.loads(cache_file.read_text(encoding="utf-8"))
     else:
@@ -200,6 +208,14 @@ def load_raw_city(city: dict) -> list[dict]:
     hourly = payload.get("hourly", {})
     times = hourly.get("time", [])
     values = {field: hourly.get(field, []) for field in WEATHER_FIELDS}
+    if not times or any(len(values[field]) != len(times) for field in WEATHER_FIELDS):
+        lengths = {field: len(values[field]) for field in WEATHER_FIELDS}
+        raise RuntimeError(f"{city['name']} 返回字段长度不一致: times={len(times)}, fields={lengths}")
+    missing = {field: sum(value is None for value in values[field]) for field in WEATHER_FIELDS}
+    if any(missing.values()):
+        raise RuntimeError(f"{city['name']} 存在缺失小时字段: {missing}")
+    if len(set(times)) != len(times):
+        raise RuntimeError(f"{city['name']} 存在重复时间戳")
     records = []
     for i, timestamp in enumerate(times):
         temperature = safe_float(values["temperature_2m"][i] if i < len(values["temperature_2m"]) else None)
@@ -207,6 +223,7 @@ def load_raw_city(city: dict) -> list[dict]:
         precipitation = safe_float(values["precipitation"][i] if i < len(values["precipitation"]) else None)
         cloud = safe_float(values["cloud_cover"][i] if i < len(values["cloud_cover"]) else None) / 100.0
         wind_kmh = safe_float(values["wind_speed_10m"][i] if i < len(values["wind_speed_10m"]) else None)
+        wind_100_kmh = safe_float(values["wind_speed_100m"][i] if i < len(values["wind_speed_100m"]) else None)
         radiation = safe_float(values["shortwave_radiation"][i] if i < len(values["shortwave_radiation"]) else None)
         code = int(round(safe_float(values["weather_code"][i] if i < len(values["weather_code"]) else None)))
         records.append({
@@ -216,6 +233,7 @@ def load_raw_city(city: dict) -> list[dict]:
             "precipitation": precipitation,
             "cloud": max(0.0, min(1.0, cloud)),
             "windSpeed": wind_kmh / 3.6,
+            "windSpeed100m": wind_100_kmh / 3.6,
             "ghi": max(0.0, radiation),
             "weatherCode": code,
         })
@@ -233,7 +251,7 @@ def hourly_model(city: dict, weather_rows: list[dict]) -> list[dict]:
         dt = datetime_from_iso(weather["timestamp"])
         hour = dt.hour
         pv = calc_pv_output(info["pv_capacity"], weather["ghi"], weather["temperature"])
-        wind = calc_wind_power(info["wind_capacity"], weather["windSpeed"])
+        wind = calc_wind_power(info["wind_capacity"], weather["windSpeed100m"])
         thermal = calc_thermal_power_v2(hour, capacity=info["thermal_capacity"])
         weather_load = calc_load_v2(info["p_l0"], weather["temperature"], weather["windSpeed"])
         load = weather_load * LOAD_PROFILE[hour]
@@ -330,6 +348,20 @@ def write_hourly_archive(city_rows: dict[str, list[dict]], output_path: Path) ->
                 writer.writerow({"city": city_name, **{key: row[key] for key in fields[1:]}})
 
 
+def write_weather_hourly_archive(raw_hourly: dict[str, list[dict]], output_path: Path) -> None:
+    """写入逐小时气象输入，便于独立复算模型。"""
+    fields = [
+        "city", "timestamp", "temperature", "humidity", "precipitation", "cloud",
+        "windSpeed", "windSpeed100m", "ghi", "weatherCode",
+    ]
+    with gzip.open(output_path, "wt", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        for city_name in sorted(raw_hourly):
+            for row in raw_hourly[city_name]:
+                writer.writerow({"city": city_name, **{key: row[key] for key in fields[1:]}})
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -351,9 +383,12 @@ def validate(all_cities: list[dict], raw_hourly: dict[str, list[dict]], model_ho
     identity_errors = []
     pv_violations = 0
     wind_violations = 0
+    weather_field_violations = 0
     for city in CITIES:
         info = city_info(city["name"])
         for raw, row in zip(raw_hourly[city["name"]], model_hourly[city["name"]]):
+            if any(not math.isfinite(float(raw[field])) for field in ("temperature", "humidity", "precipitation", "cloud", "windSpeed", "windSpeed100m", "ghi", "weatherCode")):
+                weather_field_violations += 1
             identity_errors.append(abs(row["supplyMW"] - row["solarMW"] - row["windMW"] - row["thermalMW"]))
             if row["solarMW"] < -1e-6 or row["solarMW"] > info["pv_capacity"] * 1.001:
                 pv_violations += 1
@@ -381,6 +416,7 @@ def validate(all_cities: list[dict], raw_hourly: dict[str, list[dict]], model_ho
         metric("供需恒等式最大误差", max(identity_errors or [0.0]), 0.001, "MW", note="supply = solar + wind + thermal"),
         metric("光伏出力边界违规小时", pv_violations, 0, "小时"),
         metric("风电出力边界违规小时", wind_violations, 0, "小时"),
+        metric("气象输入缺失或非数值小时", weather_field_violations, 0, "小时", note="温度/湿度/降水/云量/10m风/100m风/GHI/WMO代码"),
         metric("2025 年度用电量外样本误差", abs(predicted_2025_mwh - actual_2025_mwh) / actual_2025_mwh * 100, 8.0, "%", note="只用 2024 年官方总量校准"),
         metric("年度增速方向诊断", 0 if predicted_growth * actual_growth >= 0 else 1, 0, "布尔", note=f"预测 {predicted_growth * 100:.2f}% / 官方 {actual_growth * 100:.2f}%，模型未输入宏观经济趋势", severity="diagnostic"),
     ]
@@ -404,7 +440,8 @@ def validate(all_cities: list[dict], raw_hourly: dict[str, list[dict]], model_ho
             "startDate": START_DATE,
             "endDate": END_DATE,
             "timezone": TIMEZONE,
-            "source": "Open-Meteo Historical Weather API / ERA5 reanalysis",
+            "source": f"Open-Meteo Historical Weather API / {OPEN_METEO_MODEL}",
+            "sourceModel": OPEN_METEO_MODEL,
             "officialBenchmarks": {
                 "2024_billion_kwh": OFFICIAL_ANNUAL_BILLION_KWH[2024],
                 "2025_billion_kwh": OFFICIAL_ANNUAL_BILLION_KWH[2025],
@@ -427,6 +464,7 @@ def validate(all_cities: list[dict], raw_hourly: dict[str, list[dict]], model_ho
             "负荷由气象敏感性模型和归一化日负荷曲线计算，按 2024 年省级官方总量做一次校准。",
             "2025 年只沿用 2024 年校准系数进行外样本检验，未重新拟合。",
             "城市级负荷和出力属于模型估计，不能表述为城市调度实测值。",
+            "风电出力使用 100m 风速作为轮毂高度近似，负荷气象指数使用 10m 风速。",
         ],
     }
 
@@ -525,12 +563,13 @@ def main() -> None:
         "startDate": START_DATE,
         "endDate": END_DATE,
         "timezone": TIMEZONE,
-        "source": "Open-Meteo Historical Weather API / ERA5 reanalysis",
+        "source": f"Open-Meteo Historical Weather API / {OPEN_METEO_MODEL}",
+        "sourceModel": OPEN_METEO_MODEL,
         "sourceUrl": build_url(CITIES[0]["lat"], CITIES[0]["lon"]),
         "cityCount": len(CITIES),
         "expectedHourlyRecords": expected_hours * len(CITIES),
-        "units": {"temperature": "°C", "windSpeed": "m/s", "ghi": "W/m²", "energy": "MWh", "power": "MW"},
-        "limitations": ["Open-Meteo 为再分析数据，不等同于单站实测", "城市级负荷由模型估计", "电源出力未包含潮流、网损、启停和辅助服务市场约束"],
+        "units": {"temperature": "°C", "windSpeed10m": "m/s", "windSpeed100m": "m/s", "ghi": "W/m²", "energy": "MWh", "power": "MW"},
+        "limitations": ["Open-Meteo 为再分析数据，不等同于单站实测", "城市级负荷由模型估计", "电源出力未包含潮流、网损、启停和辅助服务市场约束", "风电出力使用 100m 风速作为轮毂高度近似，负荷气象指数使用 10m 风速"],
     }
     weather_payload = {"metadata": metadata, "cities": weather_output}
     supply_payload = {
@@ -546,12 +585,15 @@ def main() -> None:
     (validation_dir / "validation-data.json").write_text(json.dumps(validation, ensure_ascii=False, indent=2), encoding="utf-8")
     hourly_archive = data_dir / "two-year-hourly-supply-demand.csv.gz"
     write_hourly_archive(model_hourly, hourly_archive)
+    weather_hourly_archive = data_dir / "two-year-hourly-weather.csv.gz"
+    write_weather_hourly_archive(raw_hourly, weather_hourly_archive)
 
     checksummed_files = [
         data_dir / "weather-history-two-year.json",
         data_dir / "two-year-supply-demand.json",
         data_dir / "two-year-validation.json",
         hourly_archive,
+        weather_hourly_archive,
     ]
     checksums = {
         path.name: {"bytes": path.stat().st_size, "sha256": sha256_file(path)}
@@ -562,12 +604,12 @@ def main() -> None:
     manifest = {
         "generatedAt": metadata["generatedAt"],
         "window": {"startDate": START_DATE, "endDate": END_DATE, "timezone": TIMEZONE},
-        "source": {"name": "Open-Meteo Historical Weather API", "url": "https://open-meteo.com/en/docs/historical-weather-api", "apiUrl": API_URL, "variables": list(WEATHER_FIELDS)},
+        "source": {"name": "Open-Meteo Historical Weather API", "url": "https://open-meteo.com/en/docs/historical-weather-api", "apiUrl": API_URL, "model": OPEN_METEO_MODEL, "variables": list(WEATHER_FIELDS)},
         "officialBenchmarks": [
             {"year": 2024, "value": OFFICIAL_ANNUAL_BILLION_KWH[2024], "unit": "亿千瓦时", "url": "https://www.95598.cn/omg-static/omg-static/99303121448119169026000674496133.pdf"},
             {"year": 2025, "value": OFFICIAL_ANNUAL_BILLION_KWH[2025], "unit": "亿千瓦时", "url": "https://www.ahwnhb.com/info/2112/374412.htm"},
         ],
-        "outputs": ["public/data/weather-history-two-year.json", "public/data/two-year-supply-demand.json", "public/data/two-year-validation.json", "public/data/two-year-hourly-supply-demand.csv.gz", "validation-dashboard/validation-data.json", "data_pipeline/checksums.json"],
+        "outputs": ["public/data/weather-history-two-year.json", "public/data/two-year-supply-demand.json", "public/data/two-year-validation.json", "public/data/two-year-hourly-supply-demand.csv.gz", "public/data/two-year-hourly-weather.csv.gz", "validation-dashboard/validation-data.json", "data_pipeline/checksums.json"],
         "recordCounts": {"cities": len(CITIES), "hourly": expected_hours * len(CITIES), "dailyCity": len(CITIES) * len(weather_output[0]["records"]), "provinceDaily": len(province_daily), "provinceMonthly": len(province_monthly)},
         "checksums": checksums,
     }
