@@ -276,4 +276,3 @@ export default function FactorsPage() {
     </div>
   );
 }
-
