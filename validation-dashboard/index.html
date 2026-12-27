@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>安徽电力风险平台 · 独立验证中心</title>
+  <style>
+    :root { color-scheme: dark; --bg:#08111d; --panel:#101e2d; --line:#1d3851; --text:#e7f3ff; --muted:#8ba4bb; --cyan:#55d6ff; --green:#53e0a1; --orange:#ffbc72; --red:#ff7d8c; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:radial-gradient(circle at 20% 0%,#15324a 0,#08111d 42%,#050b12 100%); color:var(--text); font-family:Inter,"Microsoft YaHei",sans-serif; }
+    .wrap { max-width:1220px; margin:0 auto; padding:32px 20px 64px; }
+    header { display:flex; justify-content:space-between; gap:24px; align-items:flex-start; padding:22px 24px; border:1px solid var(--line); background:rgba(16,30,45,.9); border-radius:18px; box-shadow:0 16px 48px #0005; }
+    h1 { margin:0 0 10px; font-size:28px; letter-spacing:.04em; }
+    p { color:var(--muted); line-height:1.7; margin:6px 0; }
+    .badge { color:var(--green); border:1px solid #53e0a155; padding:7px 11px; border-radius:99px; white-space:nowrap; font-size:13px; }
+    .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:18px 0; }
+    .card { border:1px solid var(--line); background:rgba(16,30,45,.86); border-radius:14px; padding:18px; }
+    .card h3 { margin:0 0 10px; font-size:14px; color:var(--muted); font-weight:500; }
+    .value { font-size:28px; font-weight:700; }
+    .pass { color:var(--green); } .fail { color:var(--red); }
+    .section { margin-top:18px; border:1px solid var(--line); background:rgba(16,30,45,.86); border-radius:14px; padding:20px; }
+    .section h2 { margin:0 0 16px; font-size:18px; }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    th,td { padding:11px 10px; border-bottom:1px solid #1d385166; text-align:left; }
+    th { color:var(--muted); font-weight:500; }
+    .status { font-weight:700; }
+    .bar-row { display:grid; grid-template-columns:90px 1fr 80px; gap:12px; align-items:center; margin:11px 0; }
+    .bar { height:10px; border-radius:99px; background:#1a2d40; overflow:hidden; }
+    .bar > i { display:block; height:100%; background:linear-gradient(90deg,var(--cyan),var(--green)); border-radius:inherit; }
+    .note { border-left:3px solid var(--orange); padding:10px 14px; background:#ffbc7210; margin-top:14px; }
+    .small { font-size:12px; color:var(--muted); }
+    @media (max-width:800px) { header{display:block}.badge{display:inline-block;margin-top:16px}.grid{grid-template-columns:repeat(2,1fr)}.bar-row{grid-template-columns:78px 1fr 68px} }
+    @media (max-width:520px) { .grid{grid-template-columns:1fr} table{font-size:12px} th,td{padding:8px 5px} }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <div class="small">MODEL VALIDATION CENTER · OUT-OF-SAMPLE REPLAY</div>
+        <h1>安徽电力风险平台独立验证中心</h1>
+        <p>这是一套独立于演示平台的复核页面。它不参与前端风险展示，只读取数据管道生成的验证结果，用于核对数据完整性、公式边界、供需恒等式和年度外样本误差。</p>
+      </div>
+      <div id="overall" class="badge">正在读取验证结果</div>
+    </header>
+
+    <section class="grid" id="summary"></section>
+    <section class="section">
+      <h2>核心评价指标</h2>
+      <table><thead><tr><th>指标</th><th>结果</th><th>验收阈值</th><th>状态</th><th>口径</th></tr></thead><tbody id="metrics"></tbody></table>
+    </section>
+    <section class="section">
+      <h2>2025 年外样本年度检验</h2>
+      <div id="annual"></div>
+      <div class="note"><b>解释</b><br>模型只用 2024 年安徽省全社会用电量做一次总量校准，随后直接将 2025 年气象数据输入模型，没有重新拟合。这个设计用于检验跨年度的稳定性，城市级负荷仍属于模型估计。</div>
+    </section>
+    <section class="section">
+      <h2>16 市数据覆盖</h2>
+      <div id="cities"></div>
+    </section>
+    <section class="section">
+      <h2>复核范围与限制</h2>
+      <div id="method"></div>
+      <p class="small">数据源、时间窗口、官方基准和生成文件记录在 data_pipeline/collection-manifest.json。天气数据来自 Open-Meteo 历史接口的 ERA5 再分析，无法替代气象站逐分钟实测。模型没有把潮流、网损、机组启停和辅助服务市场纳入计算。</p>
+    </section>
+  </main>
+  <script>
+    const fmt = (n, digits=2) => Number(n).toLocaleString('zh-CN',{maximumFractionDigits:digits});
+    const metricText = (m) => `${fmt(m.value,6)} ${m.unit}`;
+    fetch('./validation-data.json').then(r=>r.json()).then(data=>{
+      const hard = data.metrics.filter(x=>x.severity!=='diagnostic');
+      const passed = hard.filter(x=>x.pass).length;
+      document.querySelector('#overall').textContent = `${passed}/${hard.length} 项硬性校验通过`;
+      document.querySelector('#summary').innerHTML = [
+        ['数据完整率', data.metrics.find(x=>x.name==='数据完整率')],
+        ['供需恒等式误差', data.metrics.find(x=>x.name==='供需恒等式最大误差')],
+        ['2025 外样本误差', data.metrics.find(x=>x.name==='2025 年度用电量外样本误差')],
+        ['年度增速诊断', data.metrics.find(x=>x.name==='年度增速方向诊断')],
+      ].map(([label,m])=>`<div class="card"><h3>${label}</h3><div class="value ${m.pass?'pass':'fail'}">${metricText(m)}</div><p>${m.pass?'通过':'需复核'}</p></div>`).join('');
+      document.querySelector('#metrics').innerHTML = data.metrics.map(m=>`<tr><td>${m.name}</td><td>${metricText(m)}</td><td>${fmt(m.threshold,6)} ${m.unit}</td><td class="status ${m.severity==='diagnostic'?'':' '+(m.pass?'pass':'fail')} ${m.severity==='diagnostic'?'':' '} ">${m.severity==='diagnostic'?'DIAGNOSTIC':(m.pass?'PASS':'CHECK')}</td><td>${m.note||'规则校验'}</td></tr>`).join('');
+      const a=data.annualCheck;
+      document.querySelector('#annual').innerHTML=`<div class="bar-row"><span>2024 官方</span><div class="bar"><i style="width:${Math.min(100,a.official2024TWh/400*100)}%"></i></div><b>${fmt(a.official2024TWh)} TWh</b></div><div class="bar-row"><span>2024 模型</span><div class="bar"><i style="width:${Math.min(100,a.predicted2024TWh/400*100)}%"></i></div><b>${fmt(a.predicted2024TWh)} TWh</b></div><div class="bar-row"><span>2025 官方</span><div class="bar"><i style="width:${Math.min(100,a.official2025TWh/400*100)}%"></i></div><b>${fmt(a.official2025TWh)} TWh</b></div><div class="bar-row"><span>2025 模型</span><div class="bar"><i style="width:${Math.min(100,a.predicted2025TWh/400*100)}%"></i></div><b>${fmt(a.predicted2025TWh)} TWh</b></div><p>预测增速 ${fmt(a.predictedGrowthPct)}%，官方增速 ${fmt(a.officialGrowthPct)}%。</p>`;
+      document.querySelector('#cities').innerHTML=data.cityMetrics.map(c=>`<div class="bar-row"><span>${c.city.replace('市','')}</span><div class="bar"><i style="width:${Math.min(100,c.avgRenewableShare)}%"></i></div><b>${fmt(c.avgRenewableShare)}% RE</b></div>`).join('');
+      document.querySelector('#method').innerHTML='<ul>'+data.methodology.map(x=>`<li>${x}</li>`).join('')+'</ul>';
+    }).catch(err=>{document.querySelector('#overall').textContent='验证数据未加载'; document.querySelector('#overall').className='badge fail'; console.error(err);});
+  </script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+{
+  "metadata": {
+    "generatedAt": "2026-12-27T22:41:44",
+    "startDate": "2024-01-01",
+    "endDate": "2025-12-31",
+    "timezone": "Asia/Shanghai",
+    "source": "Open-Meteo Historical Weather API / ERA5 reanalysis",
+    "officialBenchmarks": {
+      "2024_billion_kwh": 3597.9,
+      "2025_billion_kwh": 3736.0
+    },
+    "calibration": {
+      "loadScale": 0.7686199539732338,
+      "targetYear": 2024,
+      "targetBillionKwh": 3597.9,
+      "rawModelMWhBeforeScale": 468098698.38,
+      "source": "国网安徽省电力有限公司公开监管信息"
+    }
+  },
+  "metrics": [
+    {
+      "name": "数据完整率",
+      "value": 100.0,
+      "threshold": 99.5,
+      "unit": "%",
+      "pass": true,
+      "note": "16 市 × 731 天 × 24 小时",
+      "severity": "hard"
+    },
+    {
+      "name": "供需恒等式最大误差",
+      "value": 0.0001,
+      "threshold": 0.001,
+      "unit": "MW",
+      "pass": true,
+      "note": "supply = solar + wind + thermal",
+      "severity": "hard"
+    },
+    {
+      "name": "光伏出力边界违规小时",
+      "value": 0,
+      "threshold": 0,
+      "unit": "小时",
+      "pass": true,
+      "note": "",
+      "severity": "hard"
+    },
+    {
+      "name": "风电出力边界违规小时",
+      "value": 0,
+      "threshold": 0,
+      "unit": "小时",
+      "pass": true,
+      "note": "",
+      "severity": "hard"
+    },
+    {
+      "name": "2025 年度用电量外样本误差",
+      "value": 5.321711,
+      "threshold": 8.0,
+      "unit": "%",
+      "pass": true,
+      "note": "只用 2024 年官方总量校准",
+      "severity": "hard"
+    },
+    {
+      "name": "年度增速方向诊断",
+      "value": 1,
+      "threshold": 0,
+      "unit": "布尔",
+      "pass": false,
+      "note": "预测 -1.69% / 官方 3.84%，模型未输入宏观经济趋势",
+      "severity": "diagnostic"
+    }
+  ],
+  "cityMetrics": [
+    {
+      "city": "合肥市",
+      "hours": 17544,
+      "avgLoadMW": 4748.36,
+      "avgRenewableShare": 11.61,
+      "negativeGapHours": 15579,
+      "criticalHours": 14748
+    },
+    {
+      "city": "芜湖市",
+      "hours": 17544,
+      "avgLoadMW": 3530.34,
+      "avgRenewableShare": 11.62,
+      "negativeGapHours": 15674,
+      "criticalHours": 14797
+    },
+    {
+      "city": "马鞍山市",
+      "hours": 17544,
+      "avgLoadMW": 2824.58,
+      "avgRenewableShare": 11.87,
+      "negativeGapHours": 15588,
+      "criticalHours": 14712
+    },
+    {
+      "city": "蚌埠市",
+      "hours": 17544,
+      "avgLoadMW": 2886.63,
+      "avgRenewableShare": 11.58,
+      "negativeGapHours": 15686,
+      "criticalHours": 14804
+    },
+    {
+      "city": "阜阳市",
+      "hours": 17544,
+      "avgLoadMW": 3375.34,
+      "avgRenewableShare": 11.4,
+      "negativeGapHours": 15752,
+      "criticalHours": 14891
+    },
+    {
+      "city": "安庆市",
+      "hours": 17544,
+      "avgLoadMW": 2830.79,
+      "avgRenewableShare": 12.24,
+      "negativeGapHours": 15531,
+      "criticalHours": 14634
+    },
+    {
+      "city": "滁州市",
+      "hours": 17544,
+      "avgLoadMW": 2608.57,
+      "avgRenewableShare": 11.89,
+      "negativeGapHours": 15539,
+      "criticalHours": 14664
+    },
+    {
+      "city": "宿州市",
+      "hours": 17544,
+      "avgLoadMW": 2413.11,
+      "avgRenewableShare": 11.74,
+      "negativeGapHours": 15653,
+      "criticalHours": 14826
+    },
+    {
+      "city": "六安市",
+      "hours": 17544,
+      "avgLoadMW": 2356.55,
+      "avgRenewableShare": 11.33,
+      "negativeGapHours": 15652,
+      "criticalHours": 14825
+    },
+    {
+      "city": "亳州市",
+      "hours": 17544,
+      "avgLoadMW": 2421.74,
+      "avgRenewableShare": 11.78,
+      "negativeGapHours": 15651,
+      "criticalHours": 14807
+    },
+    {
+      "city": "淮南市",
+      "hours": 17544,
+      "avgLoadMW": 2372.03,
+      "avgRenewableShare": 11.63,
+      "negativeGapHours": 15691,
+      "criticalHours": 14762
+    },
+    {
+      "city": "淮北市",
+      "hours": 17544,
+      "avgLoadMW": 2155.28,
+      "avgRenewableShare": 11.93,
+      "negativeGapHours": 15578,
+      "criticalHours": 14730
+    },
+    {
+      "city": "宣城市",
+      "hours": 17544,
+      "avgLoadMW": 1889.52,
+      "avgRenewableShare": 11.35,
+      "negativeGapHours": 15736,
+      "criticalHours": 14880
+    },
+    {
+      "city": "铜陵市",
+      "hours": 17544,
+      "avgLoadMW": 1644.48,
+      "avgRenewableShare": 11.55,
+      "negativeGapHours": 15626,
+      "criticalHours": 14795
+    },
+    {
+      "city": "池州市",
+      "hours": 17544,
+      "avgLoadMW": 1408.92,
+      "avgRenewableShare": 11.75,
+      "negativeGapHours": 15624,
+      "criticalHours": 14725
+    },
+    {
+      "city": "黄山市",
+      "hours": 17544,
+      "avgLoadMW": 1203.39,
+      "avgRenewableShare": 11.08,
+      "negativeGapHours": 15663,
+      "criticalHours": 14889
+    }
+  ],
+  "annualCheck": {
+    "predicted2024TWh": 359.79,
+    "official2024TWh": 359.79,
+    "predicted2025TWh": 353.7181,
+    "official2025TWh": 373.6,
+    "predictedGrowthPct": -1.6876,
+    "officialGrowthPct": 3.8384
+  },
+  "methodology": [
+    "天气变量直接来自 Open-Meteo 历史接口，逐小时记录不使用随机数。",
+    "光伏使用短波辐射和组件温度修正，风电使用切入/额定/切出分段功率曲线。",
+    "负荷由气象敏感性模型和归一化日负荷曲线计算，按 2024 年省级官方总量做一次校准。",
+    "2025 年只沿用 2024 年校准系数进行外样本检验，未重新拟合。",
+    "城市级负荷和出力属于模型估计，不能表述为城市调度实测值。"
+  ]
+}
