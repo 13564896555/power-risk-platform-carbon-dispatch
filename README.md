@@ -28,6 +28,7 @@ pnpm run dev
 
 - `data_pipeline/collect_two_years.py` 下载、清洗并运行供需模型
 - `public/data/weather-history-two-year.json` 两年每日气象特征
+- 影响因素页的历史天气趋势直接读取该归档并按月聚合，不使用占位历史曲线
 - `public/data/two-year-supply-demand.json` 两年每日供需、缺口和风险结果
 - `public/data/two-year-hourly-supply-demand.csv.gz` 两年逐小时模型结果压缩归档
 - `public/data/two-year-hourly-weather.csv.gz` 两年逐小时气象输入压缩归档，可独立复算

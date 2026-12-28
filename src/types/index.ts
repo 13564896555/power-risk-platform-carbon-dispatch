@@ -3,7 +3,7 @@
 export interface WeatherData {
   city: string;
   temperature: number;
-  humidity: number;
+  humidity: number | null;
   windSpeed: number;
   precipitation: number;
   condition: string;

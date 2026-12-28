@@ -71,8 +71,8 @@ export default function WeatherChart({ current, history }: Props) {
         }}>
           {[
             { label: '温度', value: `${current.temperature}°C` },
-            { label: '湿度', value: `${current.humidity}%` },
-            { label: '风速', value: `${current.windSpeed} m/s` },
+            { label: '湿度', value: current.humidity == null ? '—' : `${current.humidity}%` },
+            { label: '风速', value: `${current.windSpeed} km/h` },
             { label: '降水', value: `${current.precipitation} mm` },
           ].map((item) => (
             <div key={item.label} style={{

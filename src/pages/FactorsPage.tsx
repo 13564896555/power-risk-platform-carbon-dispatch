@@ -1,10 +1,10 @@
 import { useState, useMemo } from 'react';
-import type { WeatherData, ExtremeWeather, NewEnergyCapacity } from '../types';
-import type { ExtremeDay } from '../services/weatherApi';
+import type { WeatherData, NewEnergyCapacity } from '../types';
 import DataPanel from '../components/common/DataPanel';
 import AnhuiRiskMap from '../components/map/AnhuiRiskMap';
 import StructureChart from '../components/charts/StructureChart';
 import FrequencyChart from '../components/charts/FrequencyChart';
+import WeatherChart from '../components/charts/WeatherChart';
 import FactorRadar from '../components/charts/FactorRadar';
 import TenDayWeatherPanel from '../components/charts/TenDayWeatherPanel';
 import { ANHUI_CITIES } from '../utils/constants';
@@ -13,8 +13,13 @@ import {
   generateFactorAnalysis, getCityFactorScore, getCityFactorLevel,
 } from '../utils/deterministicModelData';
 import { useWeather } from '../hooks/useWeather';
+import { useDataFetch } from '../hooks/useDataFetch';
 import { useReplayData } from '../hooks/useReplayData';
 import { availableYears, buildReplayYearRisks } from '../services/replayData';
+import {
+  WEATHER_REPLAY_URL, buildMonthlyWeatherHistory, buildReplayExtremeWeather,
+  type WeatherReplayPayload,
+} from '../services/weatherReplay';
 
 function toWeatherData(city: string, curr: NonNullable<ReturnType<typeof useWeather>['current']>): WeatherData {
   return {
@@ -26,23 +31,6 @@ function toWeatherData(city: string, curr: NonNullable<ReturnType<typeof useWeat
     condition: curr.text,
     updateTime: curr.updateTime,
   };
-}
-
-function extremesToFrequency(city: string, extremes: ExtremeDay[]): ExtremeWeather[] {
-  const byType = new Map<string, { count: number; totalSeverity: number }>();
-  for (const e of extremes) {
-    const entry = byType.get(e.type) || { count: 0, totalSeverity: 0 };
-    entry.count++;
-    entry.totalSeverity += e.severity;
-    byType.set(e.type, entry);
-  }
-  return Array.from(byType.entries()).map(([type, v]) => ({
-    type,
-    city,
-    year: new Date().getFullYear(),
-    count: v.count,
-    severity: Math.round((v.totalSeverity / v.count) * 10) / 10,
-  }));
 }
 
 // Corner decor for plain containers
@@ -71,10 +59,11 @@ export default function FactorsPage() {
   const {
     current: realWeather,
     history: realHistory,
-    extremes: realExtremes,
     loading: weatherLoading,
     error: weatherError,
   } = useWeather(selectedCity);
+
+  const { data: weatherReplay, loading: weatherReplayLoading } = useDataFetch<WeatherReplayPayload>(WEATHER_REPLAY_URL);
 
   const mapData = useMemo(() => ANHUI_CITIES.map((city) => {
     const replayRisk = replayRisks.find((risk) => risk.city === city);
@@ -96,29 +85,30 @@ export default function FactorsPage() {
 
   const weatherCurrent = useMemo<WeatherData | null>(() => {
     if (realWeather) return toWeatherData(selectedCity, realWeather);
+    const cityArchive = weatherReplay?.cities.find((item) => item.city === selectedCity);
+    const latest = cityArchive?.records.at(-1);
+    if (latest) {
+      return {
+        city: selectedCity,
+        temperature: Math.round(latest.avgTemp * 10) / 10,
+        humidity: null,
+        windSpeed: Math.round(latest.avgWindSpeed * 3.6 * 10) / 10,
+        precipitation: latest.precipitation,
+        condition: 'ERA5归档回放',
+        updateTime: `${latest.date}（归档）`,
+      };
+    }
     return null;
-  }, [realWeather, selectedCity]);
+  }, [realWeather, selectedCity, weatherReplay]);
 
-  const extremeWeather = useMemo<ExtremeWeather[]>(() => {
-    const types = ['暴雨', '高温', '寒潮', '台风', '暴雪', '干旱'];
-    const result: ExtremeWeather[] = [];
-    for (let year = 2016; year <= 2025; year++) {
-      for (const type of types) {
-        result.push({ type, city: selectedCity, year, count: 0, severity: 0 });
-      }
-    }
-    if (realExtremes && realExtremes.length > 0) {
-      const fromApi = extremesToFrequency(selectedCity, realExtremes);
-      for (const item of result) {
-        const match = fromApi.find((f) => f.type === item.type);
-        if (match) {
-          item.count = match.count;
-          item.severity = match.severity;
-        }
-      }
-    }
-    return result;
-  }, [realExtremes, selectedCity]);
+  const historicalWeather = useMemo(
+    () => buildMonthlyWeatherHistory(weatherReplay, selectedCity),
+    [weatherReplay, selectedCity],
+  );
+  const extremeWeather = useMemo(
+    () => buildReplayExtremeWeather(weatherReplay, selectedCity),
+    [weatherReplay, selectedCity],
+  );
 
   const powerStructure = useMemo(() => {
     const capacity = replayData?.cities.find((item) => item.city === selectedCity)?.capacity;
@@ -217,7 +207,12 @@ export default function FactorsPage() {
                     正在获取天气数据...
                   </div>
                 )}
-                {weatherError && (
+                {weatherError && weatherCurrent && (
+                  <div style={{ color: 'var(--accent-amber)', fontSize: 10, textAlign: 'right', marginBottom: 8 }}>
+                    实时天气接口暂不可用，当前展示 ERA5 归档回放 · {weatherError}
+                  </div>
+                )}
+                {weatherError && !weatherCurrent && (
                   <div style={{ color: 'var(--accent-red)', fontSize: 11, textAlign: 'center', padding: 20 }}>
                     {weatherError}
                   </div>
@@ -225,7 +220,7 @@ export default function FactorsPage() {
                 {weatherCurrent && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 24px', fontSize: 12, color: 'var(--text-secondary)' }}>
                     <div>温度<span style={{ float: 'right', color: 'var(--accent-amber)', fontWeight: 600 }}>{weatherCurrent.temperature}°C</span></div>
-                    <div>湿度<span style={{ float: 'right', color: '#3b82f6', fontWeight: 600 }}>{weatherCurrent.humidity}%</span></div>
+                    <div>湿度<span style={{ float: 'right', color: '#3b82f6', fontWeight: 600 }}>{weatherCurrent.humidity == null ? '—' : `${weatherCurrent.humidity}%`}</span></div>
                     <div>风速<span style={{ float: 'right', color: '#0ef6be', fontWeight: 600 }}>{weatherCurrent.windSpeed} km/h</span></div>
                     <div>降水<span style={{ float: 'right', color: '#3b82f6', fontWeight: 600 }}>{weatherCurrent.precipitation} mm</span></div>
                     <div style={{ gridColumn: '1 / -1', color: 'var(--text-dim)', fontSize: 10, textAlign: 'right', marginTop: 4 }}>
@@ -242,16 +237,32 @@ export default function FactorsPage() {
                 </DataPanel>
               )}
 
-              {/* Historical weather placeholder */}
-              <DataPanel title={`历史天气趋势 · ${selectedCity}`} accent="blue">
-                <div style={{ color: 'var(--text-dim)', fontSize: 12, textAlign: 'center', padding: 30 }}>
-                  暂无历史月度数据
-                </div>
+              {/* Verified two-year weather replay */}
+              <DataPanel title={`ERA5历史天气趋势 · ${selectedCity}`} accent="blue">
+                {weatherReplayLoading && !historicalWeather ? (
+                  <div style={{ color: 'var(--text-dim)', fontSize: 12, textAlign: 'center', padding: 30 }}>
+                    正在加载两年历史天气归档...
+                  </div>
+                ) : historicalWeather ? (
+                  <>
+                    <WeatherChart current={weatherCurrent} history={historicalWeather} />
+                    <div style={{ color: 'var(--text-dim)', fontSize: 10, textAlign: 'right', marginTop: 6 }}>
+                      2024—2025 月度聚合 · Open-Meteo ERA5 · 非气象站逐分钟实测
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ color: 'var(--accent-red)', fontSize: 12, textAlign: 'center', padding: 30 }}>
+                    历史天气归档加载失败
+                  </div>
+                )}
               </DataPanel>
 
               {/* Extreme weather frequency */}
-              <DataPanel title="极端天气事件统计" accent="amber">
+              <DataPanel title="两年极端天气识别 · ERA5" accent="amber">
                 <FrequencyChart data={extremeWeather} />
+                <div style={{ color: 'var(--text-dim)', fontSize: 10, marginTop: 4 }}>
+                  高温、寒潮、暴雨和暴雪按日阈值识别，干旱为连续7日高温少雨代理指标。
+                </div>
               </DataPanel>
 
               {/* Factor radar */}
