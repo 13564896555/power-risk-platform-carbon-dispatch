@@ -12,6 +12,7 @@ DATA_DIR = ROOT / "public" / "data"
 CHECKSUM_FILE = ROOT / "data_pipeline" / "checksums.json"
 MANIFEST_FILE = ROOT / "data_pipeline" / "collection-manifest.json"
 VALIDATION_FILE = DATA_DIR / "two-year-validation.json"
+EVALUATION_FILE = DATA_DIR / "model-evaluation.json"
 
 
 def sha256(path: Path) -> str:
@@ -26,6 +27,7 @@ def verify() -> None:
     checksums = json.loads(CHECKSUM_FILE.read_text(encoding="utf-8"))
     manifest = json.loads(MANIFEST_FILE.read_text(encoding="utf-8"))
     validation = json.loads(VALIDATION_FILE.read_text(encoding="utf-8"))
+    evaluation = json.loads(EVALUATION_FILE.read_text(encoding="utf-8"))
 
     failures: list[str] = []
     for name, expected in checksums.items():
@@ -60,6 +62,19 @@ def verify() -> None:
         failures.append(f"hard metric count is {len(hard_metrics)}, expected {expected_hard_checks}")
     if not all(item.get("pass") is True for item in hard_metrics):
         failures.append("one or more hard validation metrics failed")
+
+    calibrated_cities = evaluation.get("factorCalibration", {}).get("cities", [])
+    if len(calibrated_cities) != int(manifest["recordCounts"]["cities"]):
+        failures.append("factor calibration city count mismatch")
+    for city in calibrated_cities:
+        factors = city.get("factors", [])
+        if len(factors) != 6:
+            failures.append(f"factor count mismatch: {city.get('city')}")
+        if any(not 0.15 <= float(item.get("weight", -1)) <= 0.95 for item in factors):
+            failures.append(f"factor weight out of range: {city.get('city')}")
+    province_uncertainty = evaluation.get("uncertainty", {}).get("province", [])
+    if {item.get("year") for item in province_uncertainty} != {2024, 2025}:
+        failures.append("province uncertainty must cover 2024 and 2025")
 
     if failures:
         raise SystemExit("\n".join(failures))

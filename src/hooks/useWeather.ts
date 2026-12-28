@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CurrentWeather, DailyWeather, ExtremeDay } from '../services/weatherApi';
 import {
   fetchCurrentWeather, analyzeExtremeEvents, clearWeatherCache, fetchRecentDays,
+  REALTIME_WEATHER_CONFIGURED,
 } from '../services/weatherApi';
 
 interface UseWeatherResult {
@@ -27,7 +28,7 @@ export function useWeather(city: string): UseWeatherResult {
     try {
       const [weather, daily] = await Promise.all([
         fetchCurrentWeather(city, force),
-        fetchRecentDays(city, 10, force).catch((e) => {
+        (REALTIME_WEATHER_CONFIGURED ? fetchRecentDays(city, 10, force) : Promise.resolve([])).catch((e) => {
           console.error('Historical weather fetch failed:', e);
           return [];
         }),

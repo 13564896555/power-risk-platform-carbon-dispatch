@@ -18,5 +18,9 @@
   "two-year-hourly-weather.csv.gz": {
     "bytes": 3854024,
     "sha256": "5c61f5e2ebf1d16a8da55b83500135b0026f483f9685db6a9021e1a2310bc303"
+  },
+  "model-evaluation.json": {
+    "bytes": 45520,
+    "sha256": "c48aac454f9fe391a1ce413faf2cc860486458187ccaafe5d8890a3747aadbda"
   }
 }

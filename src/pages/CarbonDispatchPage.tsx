@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import DataPanel from '../components/common/DataPanel';
 import StatCard from '../components/common/StatCard';
 import { useReplayData } from '../hooks/useReplayData';
+import { useDataFetch } from '../hooks/useDataFetch';
+import { MODEL_EVALUATION_URL, findProvinceUncertainty, type ModelEvaluation } from '../services/modelEvaluation';
+import type { ReplayDay } from '../services/replayData';
 
 const scenarioTemplates = [
   { id: 'baseline', name: '基准运行', note: '两年回放基线', delta: 0, shift: 0, reserve: 12 },
@@ -10,24 +13,60 @@ const scenarioTemplates = [
 ] as const;
 
 const hourlyLoad = [62, 58, 55, 53, 52, 55, 66, 78, 84, 88, 90, 92, 89, 87, 86, 88, 94, 100, 98, 91, 84, 78, 70, 65];
+const THERMAL_EMISSION_FACTOR = 0.82;
+const SHIFTABLE_LOAD_RENEWABLE_CAPTURE = 0.10;
 
-function calculateDispatch(renewableBase: number, shift: number, reserve: number, shiftBase: number) {
-  const renewable = renewableBase + (shift - shiftBase) * 0.45;
-  const carbon = Math.max(0.31, 0.58 - renewable * 0.0038 - shift * 0.002);
-  const reduction = Math.max(0, (0.58 - carbon) * 24 * 365 * 1000);
-  const peakReduction = Math.min(18, shift * 0.72);
-  const cost = 0.87 + shift * 0.012 + reserve * 0.006;
-  const resilience = Math.min(99, 78 + reserve * 0.7 + renewable * 0.08);
-  return { renewable, carbon, reduction, peakReduction, cost, resilience };
+interface ReplaySummary {
+  loadMWh: number;
+  renewableMWh: number;
+  thermalMWh: number;
+  riskHours: number;
+  totalHours: number;
+  renewableShare: number;
+}
+
+function summarizeReplay(rows: ReplayDay[], cityCount = 16): ReplaySummary {
+  const loadMWh = rows.reduce((sum, row) => sum + row.loadMWh, 0);
+  const renewableMWh = rows.reduce((sum, row) => sum + row.solarMWh + row.windMWh, 0);
+  return {
+    loadMWh,
+    renewableMWh,
+    thermalMWh: rows.reduce((sum, row) => sum + row.thermalMWh, 0),
+    riskHours: rows.reduce((sum, row) => sum + row.riskHours, 0),
+    totalHours: rows.length * 24 * cityCount,
+    renewableShare: loadMWh > 0 ? renewableMWh / loadMWh * 100 : 12.7,
+  };
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function calculateDispatch(summary: ReplaySummary, renewableDelta: number, shift: number, reserve: number) {
+  const addedRenewableMWh = summary.loadMWh * renewableDelta / 100;
+  const shiftedRenewableMWh = summary.loadMWh * shift / 100 * SHIFTABLE_LOAD_RENEWABLE_CAPTURE;
+  const cleanEnergy = Math.min(summary.loadMWh, summary.renewableMWh + addedRenewableMWh + shiftedRenewableMWh);
+  const thermalDisplacement = Math.max(0, cleanEnergy - summary.renewableMWh);
+  const thermalMWh = Math.max(0, summary.thermalMWh - thermalDisplacement);
+  const renewable = summary.loadMWh > 0 ? cleanEnergy / summary.loadMWh * 100 : 0;
+  const carbon = summary.loadMWh > 0 ? thermalMWh * THERMAL_EMISSION_FACTOR / summary.loadMWh : 0;
+  const reduction = thermalDisplacement * THERMAL_EMISSION_FACTOR;
+  const peakReduction = Math.min(25, shift * 0.65 + renewableDelta * 0.12);
+  const baselineRiskRate = summary.riskHours / Math.max(summary.totalHours, 1);
+  const riskFactor = clamp(1 - renewableDelta * 0.018 - shift * 0.012 - Math.max(0, reserve - 12) * 0.03, 0.25, 1);
+  const residualRiskRate = baselineRiskRate * riskFactor;
+  const resilience = clamp((1 - residualRiskRate) * 100 + reserve * 0.15, 0, 99);
+  const cost = 0.78 + renewableDelta * 0.016 + shift * 0.012 + reserve * 0.006;
+  return { renewable, carbon, reduction, peakReduction, cost, resilience, thermalMWh, residualRiskRate };
 }
 
 export default function CarbonDispatchPage() {
   const { data: replayData } = useReplayData();
-  const replayBaseline = useMemo(() => {
-    const rows = replayData?.provinceDaily.filter((row) => row.date.startsWith('2025-')) ?? [];
-    if (rows.length === 0) return 12.7;
-    return rows.reduce((sum, row) => sum + row.renewableShare, 0) / rows.length;
-  }, [replayData]);
+  const { data: modelEvaluation } = useDataFetch<ModelEvaluation>(MODEL_EVALUATION_URL);
+  const replaySummary = useMemo(() => summarizeReplay(
+    replayData?.provinceDaily.filter((row) => row.date.startsWith('2025-')) ?? [],
+  ), [replayData]);
+  const replayBaseline = replaySummary.renewableShare;
   const scenarios = useMemo(() => scenarioTemplates.map((item) => ({
     ...item,
     renewable: Math.round((replayBaseline + item.delta) * 10) / 10,
@@ -37,8 +76,10 @@ export default function CarbonDispatchPage() {
   const [reserve, setReserve] = useState(15);
   const scenario = scenarios.find((item) => item.id === scenarioId) ?? scenarios[1];
 
-  const result = useMemo(() => calculateDispatch(scenario.renewable, shift, reserve, scenario.shift), [scenario, shift, reserve]);
-  const baseline = useMemo(() => calculateDispatch(scenarios[0].renewable, scenarios[0].shift, scenarios[0].reserve, scenarios[0].shift), [scenarios]);
+  const result = useMemo(() => calculateDispatch(replaySummary, scenario.delta, shift, reserve), [replaySummary, scenario, shift, reserve]);
+  const baseline = useMemo(() => calculateDispatch(replaySummary, 0, 0, 12), [replaySummary]);
+  const uncertainty = findProvinceUncertainty(modelEvaluation, 2025);
+  const resilienceStatus = result.resilience >= 80 ? '满足' : '需强化';
 
   const downloadResult = () => {
     const rows = [
@@ -71,7 +112,7 @@ export default function CarbonDispatchPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button onClick={downloadResult} style={{ border: '1px solid var(--accent-cyan)', color: 'var(--accent-cyan)', background: 'rgba(14,246,190,0.06)', padding: '8px 12px', cursor: 'pointer', fontSize: 11 }}>导出方案 CSV</button>
           <button onClick={() => window.open('/model-card.json', '_blank', 'noopener,noreferrer')} style={{ border: '1px solid var(--border-color)', color: 'var(--text-secondary)', background: 'transparent', padding: '8px 12px', cursor: 'pointer', fontSize: 11 }}>查看模型卡</button>
-          <div style={{ color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>MODEL v1.4 · 回放校准</div>
+          <div style={{ color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>MODEL v1.9 · 回放校准</div>
         </div>
       </div>
 
@@ -79,7 +120,7 @@ export default function CarbonDispatchPage() {
         <DataPanel accent="cyan"><StatCard label="新能源消纳率" value={`${result.renewable.toFixed(1)}%`} trend="up" /></DataPanel>
         <DataPanel accent="cyan"><StatCard label="等效碳排放因子" value={result.carbon.toFixed(3)} unit="tCO₂/MWh" trend="down" /></DataPanel>
         <DataPanel accent="amber"><StatCard label="年减排潜力" value={`${(result.reduction / 10000).toFixed(2)}万`} unit="tCO₂" trend="up" /></DataPanel>
-        <DataPanel accent="amber"><StatCard label="供电韧性评分" value={result.resilience.toFixed(0)} unit="/100" trend="stable" /></DataPanel>
+        <DataPanel accent="amber"><StatCard label="供电韧性评分" value={result.resilience.toFixed(0)} unit="/100" trend="stable" alert={result.resilience < 80} /></DataPanel>
       </div>
 
       <div className="carbon-workbench" style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.1fr', gap: 16 }}>
@@ -113,17 +154,30 @@ export default function CarbonDispatchPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginTop: 18 }}>
             <div style={{ padding: 10, background: 'rgba(14,246,190,0.06)', border: '1px solid rgba(14,246,190,0.18)' }}><div style={{ color: 'var(--text-dim)', fontSize: 10 }}>削峰幅度</div><strong style={{ color: 'var(--accent-cyan)', fontSize: 18 }}>{result.peakReduction.toFixed(1)}%</strong></div>
             <div style={{ padding: 10, background: 'rgba(240,165,0,0.06)', border: '1px solid rgba(240,165,0,0.18)' }}><div style={{ color: 'var(--text-dim)', fontSize: 10 }}>综合成本</div><strong style={{ color: 'var(--accent-amber)', fontSize: 18 }}>{result.cost.toFixed(2)}<small style={{ fontSize: 10 }}> 元/kWh</small></strong></div>
-            <div style={{ padding: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)' }}><div style={{ color: 'var(--text-dim)', fontSize: 10 }}>风险约束</div><strong style={{ color: 'var(--text-primary)', fontSize: 18 }}>满足</strong></div>
+            <div style={{ padding: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)' }}><div style={{ color: 'var(--text-dim)', fontSize: 10 }}>风险约束</div><strong style={{ color: resilienceStatus === '满足' ? 'var(--accent-cyan)' : 'var(--accent-red)', fontSize: 18 }}>{resilienceStatus}</strong></div>
           </div>
         </DataPanel>
       </div>
 
       <DataPanel title="方案解释 · 可直接用于答辩" accent="cyan">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, color: 'var(--text-secondary)', fontSize: 12, lineHeight: 1.8 }}>
-          <div><strong style={{ color: 'var(--accent-cyan)' }}>① 先保供，再降碳</strong><p>备用率作为硬约束，任何低碳方案都不会牺牲极端天气下的供电安全。</p></div>
+          <div><strong style={{ color: 'var(--accent-cyan)' }}>① 先保供，再降碳</strong><p>备用率作为硬约束，若回放韧性评分低于 80，页面会明确标注需强化，优先提示扩容或跨区支援。</p></div>
           <div><strong style={{ color: 'var(--accent-cyan)' }}>② 负荷侧协同</strong><p>将可转移负荷从晚高峰移动到新能源高出力时段，降低火电顶峰和线路重载。</p></div>
           <div><strong style={{ color: 'var(--accent-cyan)' }}>③ 结果可验证</strong><p>减排量按碳排放因子与年利用小时计算，所有参数可调、过程可追溯。</p></div>
         </div>
+      </DataPanel>
+
+      <DataPanel title="回放波动范围 · 2025" accent="blue">
+        {uncertainty ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, color: 'var(--text-secondary)', fontSize: 11 }}>
+            <div><div style={{ color: 'var(--text-dim)' }}>新能源占比</div><strong style={{ color: 'var(--accent-cyan)' }}>{uncertainty.renewableShare.mean.toFixed(1)}%</strong><div>P05–P95 {uncertainty.renewableShare.p05.toFixed(1)}–{uncertainty.renewableShare.p95.toFixed(1)}%</div></div>
+            <div><div style={{ color: 'var(--text-dim)' }}>日均缺口小时</div><strong style={{ color: 'var(--accent-amber)' }}>{uncertainty.shortageHoursPerDay.mean.toFixed(1)} h</strong><div>P05–P95 {uncertainty.shortageHoursPerDay.p05.toFixed(1)}–{uncertainty.shortageHoursPerDay.p95.toFixed(1)} h</div></div>
+            <div><div style={{ color: 'var(--text-dim)' }}>日均负缺口</div><strong style={{ color: 'var(--accent-amber)' }}>{uncertainty.dailyShortageGapMW.mean.toFixed(0)} MW</strong><div>P05–P95 {uncertainty.dailyShortageGapMW.p05.toFixed(0)}–{uncertainty.dailyShortageGapMW.p95.toFixed(0)} MW</div></div>
+          </div>
+        ) : (
+          <div style={{ color: 'var(--text-dim)', fontSize: 11 }}>正在加载经验波动范围...</div>
+        )}
+        <div style={{ color: 'var(--text-dim)', fontSize: 10, marginTop: 8 }}>方案结果以 2025 年逐日回放为基线，P05—P95 为经验区间，不能替代实时调度预测。</div>
       </DataPanel>
 
       <DataPanel title="方案对比与模型口径" accent="amber">
@@ -139,7 +193,7 @@ export default function CarbonDispatchPage() {
           </table>
         </div>
         <div className="carbon-formula" style={{ marginTop: 14, padding: '12px 14px', background: 'rgba(240,165,0,0.05)', borderLeft: '2px solid var(--accent-amber)', color: 'var(--text-secondary)', fontSize: 11, lineHeight: 1.8 }}>
-          <strong style={{ color: 'var(--accent-amber)' }}>模型口径：</strong>基准新能源消纳率取 2025 年两年回放均值（当前 {replayBaseline.toFixed(1)}%）。方案在回放基线上调整新能源消纳和可转移负荷比例。碳排放因子随新能源占比和负荷转移下降。年减排潜力按基准因子与方案因子的差额 × 24 小时 × 365 天 × 负荷基数估算。备用率是安全约束，低碳收益必须在供电韧性评分不低于 80 的条件下解释。
+          <strong style={{ color: 'var(--accent-amber)' }}>模型口径：</strong>基准新能源消纳率取 2025 年逐日回放的能源加权均值（当前 {replayBaseline.toFixed(1)}%）。新增消纳量和移峰负荷会置换等量火电电量，火电排放因子取 {THERMAL_EMISSION_FACTOR.toFixed(2)} tCO₂/MWh。移峰负荷按 10% 转化为可被新能源吸收的电量，成本和韧性为方案比较代理指标。备用率是安全约束，低碳收益必须结合回放波动范围解释。
         </div>
       </DataPanel>
     </div>

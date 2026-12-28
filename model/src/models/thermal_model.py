@@ -1,14 +1,9 @@
-"""
-火力发电模型 — 占位版本
+"""火力发电研究基线与保供调度代理模型。
 
-⚠️ 说明: 暂时没有原始火电公式, 先用常用火电出力模型占位, 用于打通接入流程。
-      后续拿到真实公式, 替换本文件即可 (局部替换, 不影响链路)。
-
-火电特点: 可控电源, 不受天气驱动, 出力由调度决定。
-
-V2 实时出力模型 (方案B: 24小时日曲线):
-  火电实时出力 = 装机容量 × 可用率 × 出力系数(hour)
-  出力系数按一天用电峰谷变化, 早/晚高峰高, 凌晨低。
+火电出力不由天气直接决定，而由装机容量、可用率、日内负荷形状和安全备用约束共同决定。
+本文件提供两个层级的确定性计算。`calc_thermal_power_v2` 保持两年回放的固定日曲线，
+保证历史归档可复现。`dispatch_thermal_with_reserve` 用于低碳情景沙盘，显式计算净负荷、
+最低稳定出力和备用约束。两者都不是机组级 UC/OPF 结果，接入机组、线路和启停数据后可替换。
 """
 
 # ========== 火电参数 (可配置, 默认典型值) ==========
@@ -24,6 +19,9 @@ HOURLY_OUTPUT_RATIO = [
     0.75, 0.72, 0.70, 0.72, 0.78, 0.85,   # 12-17点 白天腰荷
     0.92, 0.95, 0.90, 0.85, 0.78, 0.65,   # 18-23点 晚高峰回落
 ]
+
+MIN_STABLE_RATIO = 0.35
+DEFAULT_RESERVE_RATE = 0.12
 
 
 def calc_thermal_available(capacity: float = THERMAL_CAPACITY,
@@ -53,6 +51,32 @@ def calc_thermal_power_v2(hour: int, capacity: float = THERMAL_CAPACITY,
     """
     p_avail = calc_thermal_available(capacity, availability)
     return p_avail * calc_output_ratio(hour)
+
+
+def dispatch_thermal_with_reserve(
+    load: float,
+    renewable: float,
+    capacity: float = THERMAL_CAPACITY,
+    availability: float = AVAILABILITY,
+    reserve_rate: float = DEFAULT_RESERVE_RATE,
+) -> dict[str, float]:
+    """按净负荷和备用率给出火电调度代理结果。
+
+    `available` 是可用容量，`required` 是满足净负荷与备用后的需求。
+    当所需出力超过可用容量时返回 `shortage`，便于前端把保供约束显式展示。
+    """
+    available = calc_thermal_available(capacity, availability)
+    net_load = max(0.0, load - renewable)
+    required = net_load * (1.0 + max(0.0, reserve_rate))
+    minimum = available * MIN_STABLE_RATIO if net_load > 0 else 0.0
+    output = min(available, max(minimum, net_load))
+    return {
+        'available': available,
+        'net_load': net_load,
+        'required': required,
+        'output': output,
+        'shortage': max(0.0, required - available),
+    }
 
 
 if __name__ == "__main__":

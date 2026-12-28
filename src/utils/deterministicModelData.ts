@@ -125,20 +125,15 @@ export function generateNewEnergyCapacity(city: string): NewEnergyCapacity {
 }
 
 export function generateFactorAnalysis(city: string): FactorAnalysis[] {
-  const s = citySeed(city);
-  const baseWeights: FactorAnalysis[] = [
-    { factor: '极端天气频率', weight: 0.78, description: '', trend: 'up' },
-    { factor: '电源结构脆弱性', weight: 0.62, description: '', trend: 'stable' },
-    { factor: '负荷峰值压力', weight: 0.85, description: '', trend: 'up' },
-    { factor: '跨区调度能力', weight: 0.45, description: '', trend: 'down' },
-    { factor: '备用容量水平', weight: 0.53, description: '', trend: 'down' },
-    { factor: '线路重载程度', weight: 0.71, description: '', trend: 'up' },
+  void city;
+  return [
+    { factor: '极端天气频率', weight: 0.50, description: '两年 ERA5 日记录中的高温、寒潮、暴雨和低温降水事件发生率', trend: 'stable' },
+    { factor: '电源结构脆弱性', weight: 0.50, description: '平均新能源占比的反向指标，反映对常规电源的依赖程度', trend: 'stable' },
+    { factor: '负荷峰值压力', weight: 0.50, description: '日最大负荷 P95 相对日均负荷的峰值压力', trend: 'stable' },
+    { factor: '跨区调度缓冲（代理）', weight: 0.50, description: '小时缺口率代理，不等同于线路潮流或联络线实测', trend: 'stable' },
+    { factor: '备用容量压力', weight: 0.50, description: '火电可用容量相对日最大负荷 P95 的不足程度', trend: 'stable' },
+    { factor: '净供需缺口压力', weight: 0.50, description: '日均负供需缺口相对日最大负荷的幅度', trend: 'stable' },
   ];
-  return baseWeights.map((f, i) => ({
-    ...f,
-    weight: Math.round(Math.min(0.95, Math.max(0.15, f.weight + rand(s, 80 + i, -0.15, 0.15))) * 100) / 100,
-    trend: rand(s, 90 + i, 0, 1) > 0.33 ? f.trend : (['up', 'down', 'stable'][Math.floor(rand(s, 95 + i, 0, 3))] as 'up' | 'down' | 'stable'),
-  }));
 }
 
 export function getCityFactorScore(city: string): number {

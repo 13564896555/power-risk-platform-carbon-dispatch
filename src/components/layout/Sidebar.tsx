@@ -165,7 +165,7 @@ export default function Sidebar() {
           </span>
         </div>
         <div style={{ fontSize: 8, color: 'var(--text-dim)', letterSpacing: 0.5, fontFamily: 'var(--font-mono)' }}>
-          V1.4.0 · ANHUI-GRID
+          V1.9.0 · ANHUI-GRID
         </div>
       </div>
     </aside>

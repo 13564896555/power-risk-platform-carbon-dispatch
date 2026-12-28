@@ -8,7 +8,8 @@
     ΔP < 0 → 供不应求 (缺口, 需预警)
     ΔP ≈ 0 → 供需平衡
 
-⚠️ 火电目前为占位模型 (见 thermal_model.py), 拿到真实公式后替换。
+⚠️ 火电部分是可复现的参数化研究基线，不等同于机组级调度实测。
+   低碳情景使用 thermal_model.dispatch_thermal_with_reserve 显式计算备用约束。
 """
 
 # 天气输入: 温度(temp)、风速(wind)、辐照度(g_c)

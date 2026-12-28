@@ -7,7 +7,13 @@ interface Props {
 
 export default function FactorRadar({ factors }: Props) {
   const option = {
-    tooltip: {},
+    tooltip: {
+      trigger: 'item' as const,
+      formatter: (params: { seriesName?: string; value?: number[] }) => {
+        const values = params.value ?? [];
+        return factors.map((factor, index) => `${factor.factor} ${((values[index] ?? factor.weight) * 100).toFixed(0)}%`).join('<br/>');
+      },
+    },
     radar: {
       center: ['50%', '52%'],
       radius: '65%',
@@ -51,7 +57,7 @@ export default function FactorRadar({ factors }: Props) {
             border: '1px solid rgba(240, 165, 0, 0.2)',
             borderRadius: 2,
             color: 'var(--text-secondary)',
-          }}>
+          }} title={f.description}>
             {f.factor}: {(f.weight * 100).toFixed(0)}%
           </span>
         ))}

@@ -20,6 +20,10 @@ import {
   WEATHER_REPLAY_URL, buildMonthlyWeatherHistory, buildReplayExtremeWeather,
   type WeatherReplayPayload,
 } from '../services/weatherReplay';
+import {
+  MODEL_EVALUATION_URL, findCityEvaluation,
+  type ModelEvaluation,
+} from '../services/modelEvaluation';
 
 function toWeatherData(city: string, curr: NonNullable<ReturnType<typeof useWeather>['current']>): WeatherData {
   return {
@@ -64,6 +68,7 @@ export default function FactorsPage() {
   } = useWeather(selectedCity);
 
   const { data: weatherReplay, loading: weatherReplayLoading } = useDataFetch<WeatherReplayPayload>(WEATHER_REPLAY_URL);
+  const { data: modelEvaluation, loading: modelEvaluationLoading } = useDataFetch<ModelEvaluation>(MODEL_EVALUATION_URL);
 
   const mapData = useMemo(() => ANHUI_CITIES.map((city) => {
     const replayRisk = replayRisks.find((risk) => risk.city === city);
@@ -127,7 +132,16 @@ export default function FactorsPage() {
     const agricultural = Math.max(0, Math.round(baseLoad - industrial - residential - commercial));
     return { city: selectedCity, industrial, residential, commercial, agricultural, total: industrial + residential + commercial + agricultural };
   }, [replayData, selectedCity]);
-  const factorAnalysis = useMemo(() => generateFactorAnalysis(selectedCity), [selectedCity]);
+  const calibratedFactors = useMemo(
+    () => findCityEvaluation(modelEvaluation, selectedCity)?.factors ?? null,
+    [modelEvaluation, selectedCity],
+  );
+  const factorAnalysis = useMemo(
+    () => calibratedFactors ?? generateFactorAnalysis(selectedCity),
+    [calibratedFactors, selectedCity],
+  );
+  const factorSampleDays = findCityEvaluation(modelEvaluation, selectedCity)?.sampleDays ?? 0;
+  const cityUncertainty = modelEvaluation?.uncertainty.cities.find((item) => item.city === selectedCity)?.years.at(-1) ?? null;
 
   return (
     <div style={{ display: 'flex', gap: 20, height: '100%' }}>
@@ -268,6 +282,37 @@ export default function FactorsPage() {
               {/* Factor radar */}
               <DataPanel title="影响因素权重分析" accent="cyan">
                 <FactorRadar factors={factorAnalysis} />
+                <div style={{ color: 'var(--text-dim)', fontSize: 10, lineHeight: 1.6, marginTop: 6 }}>
+                  {modelEvaluationLoading
+                    ? '正在加载经验校准权重...'
+                    : calibratedFactors
+                      ? `权重来自 ${factorSampleDays} 天 ERA5 与供需回放的经验分位数校准，0.15—0.95 为城市间相对压力，不等同于因果系数。`
+                      : '校准文件不可用，当前显示透明的中性回退权重。'}
+                </div>
+              </DataPanel>
+
+              <DataPanel title="2025 回放不确定性" accent="blue">
+                {cityUncertainty ? (
+                  <div style={{ display: 'grid', gap: 8, fontSize: 11, color: 'var(--text-secondary)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>新能源占比</span>
+                      <strong style={{ color: 'var(--accent-cyan)' }}>{cityUncertainty.renewableShare.mean.toFixed(1)}%（P05–P95 {cityUncertainty.renewableShare.p05.toFixed(1)}–{cityUncertainty.renewableShare.p95.toFixed(1)}%）</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>日均缺口小时</span>
+                      <strong style={{ color: 'var(--accent-amber)' }}>{cityUncertainty.shortageHoursPerDay.mean.toFixed(1)}（P05–P95 {cityUncertainty.shortageHoursPerDay.p05.toFixed(1)}–{cityUncertainty.shortageHoursPerDay.p95.toFixed(1)}）</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>日均负缺口</span>
+                      <strong style={{ color: 'var(--accent-amber)' }}>{cityUncertainty.dailyShortageGapMW.mean.toFixed(0)} MW（P05–P95 {cityUncertainty.dailyShortageGapMW.p05.toFixed(0)}–{cityUncertainty.dailyShortageGapMW.p95.toFixed(0)}）</strong>
+                    </div>
+                    <div style={{ color: 'var(--text-dim)', fontSize: 10 }}>
+                      731 天经验分布的 5%—95% 区间，用于表达波动范围，不是概率预测承诺。
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ color: 'var(--text-dim)', fontSize: 11 }}>正在加载回放不确定性...</div>
+                )}
               </DataPanel>
             </>
           )}

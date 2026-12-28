@@ -1,6 +1,6 @@
 {
   "modelName": "安徽省电力系统供需风险与低碳调度决策模型",
-  "version": "1.4.0",
+  "version": "1.9.0",
   "purpose": "在极端天气风险约束下比较新能源消纳与可转移负荷策略的相对效果",
   "scope": "基于两年公开气象回放的风险回放、方案筛选和离线复核，不替代电网实时调度指令",
   "dataWindow": {
@@ -12,6 +12,11 @@
     "weatherVariables": ["temperature_2m", "relative_humidity_2m", "precipitation", "cloud_cover", "wind_speed_10m", "wind_speed_100m", "shortwave_radiation", "weather_code"],
     "hourlyWeatherArchive": "public/data/two-year-hourly-weather.csv.gz",
     "hourlyModelArchive": "public/data/two-year-hourly-supply-demand.csv.gz"
+  },
+  "evaluationArtifacts": {
+    "modelEvaluation": "public/data/model-evaluation.json",
+    "factorCalibration": "基于 16 市两年日回放的城市间经验分位数校准",
+    "uncertaintyBand": "逐日经验 P05—P95 区间"
   },
   "inputs": {
     "renewableShare": "新能源基准消纳率（%）",
@@ -37,7 +42,9 @@
     "风电出力使用100m风速作为轮毂高度近似，负荷气象指数使用10m风速",
     "气象输入缺失字段直接判定为失败，不做静默零值填充",
     "极端天气图表中的干旱为连续7日高温少雨代理指标，不等同于官方气象灾害公告",
-    "实时天气接口不可用时，前端展示已校验的ERA5归档回放，并明确标注归档日期"
+    "实时天气接口不可用时，前端展示已校验的ERA5归档回放，并明确标注归档日期",
+    "因素权重为城市间经验压力分位数，不解释为因果回归系数",
+    "低碳调度方案使用火电排放因子和移峰吸纳率假设，结果是方案比较值，不是已实现减排量"
   ],
   "validation": {
     "page": "validation-dashboard/index.html",
@@ -54,6 +61,8 @@
   "limitations": [
     "未建模机组启停、潮流约束、网损和辅助服务市场",
     "天气预测误差与新能源功率预测误差需要通过历史回测补充",
-    "年减排量为方案评估值，不应表述为已实现减排量"
+    "年减排量为方案评估值，不应表述为已实现减排量",
+    "因素中的跨区调度缓冲和净供需缺口压力为代理指标，不能替代线路和联络线测量",
+    "P05—P95 为两年逐日经验波动范围，不是概率预测区间"
   ]
 }

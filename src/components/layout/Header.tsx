@@ -10,6 +10,7 @@ interface Props {
 
 export default function Header({ lastUpdate, refreshing, onRefresh }: Props) {
   const clockString = useClock().toLocaleTimeString('zh-CN', { hour12: false });
+  const realtimeWeatherEnabled = Boolean(import.meta.env.VITE_WEATHER_API_KEY);
 
   return (
     <header style={{
@@ -87,7 +88,7 @@ export default function Header({ lastUpdate, refreshing, onRefresh }: Props) {
         {/* Data feeds */}
         <div style={{ display: 'flex', gap: 16 }}>
           {[
-            { label: '气象接口', color: 'var(--accent-cyan)', online: true },
+            { label: realtimeWeatherEnabled ? '气象接口' : 'ERA5归档', color: realtimeWeatherEnabled ? 'var(--accent-cyan)' : 'var(--accent-amber)', online: true },
             { label: '电源仿真', color: 'var(--accent-amber)', online: true },
             { label: '低碳优化引擎', color: 'var(--accent-cyan)', online: true },
           ].map((f) => (

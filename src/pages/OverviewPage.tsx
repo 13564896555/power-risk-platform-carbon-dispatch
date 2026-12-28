@@ -17,6 +17,7 @@ const quickNavItems = [
 export default function OverviewPage() {
   const navigate = useNavigate();
   const { data: replayData, loading: replayLoading, error: replayError } = useReplayData();
+  const realtimeWeatherEnabled = Boolean(import.meta.env.VITE_WEATHER_API_KEY);
   const years = useMemo(() => availableYears(replayData), [replayData]);
   const latestYear = years.at(-1) ?? 2025;
 
@@ -118,7 +119,7 @@ export default function OverviewPage() {
               <span>系统运行</span><span style={{ color: 'var(--accent-cyan)' }}>● 正常</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>天气接口</span><span style={{ color: 'var(--accent-cyan)' }}>● 已连接</span>
+              <span>天气数据</span><span style={{ color: realtimeWeatherEnabled ? 'var(--accent-cyan)' : 'var(--accent-amber)' }}>{realtimeWeatherEnabled ? '● 实时接口' : '● ERA5归档'}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span>两年回放数据</span><span style={{ color: replayError ? 'var(--accent-red)' : 'var(--accent-cyan)' }}>{replayStatus}</span>

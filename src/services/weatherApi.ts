@@ -1,4 +1,5 @@
 const API_KEY = import.meta.env.VITE_WEATHER_API_KEY || '';
+export const REALTIME_WEATHER_CONFIGURED = Boolean(API_KEY);
 const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 
 // Dev: use Vite proxy; Prod: call API directly
@@ -133,6 +134,9 @@ export async function fetchCurrentWeather(
   city: string,
   force = false,
 ): Promise<CurrentWeather> {
+  if (!REALTIME_WEATHER_CONFIGURED) {
+    throw new Error('实时天气密钥未配置，已切换到 ERA5 归档回放');
+  }
   const key = cacheKey(city, 'now');
   if (!force) {
     const cached = getCached<CurrentWeather>(key);
@@ -167,6 +171,9 @@ export async function fetchHistoricalDaily(
   date: string,
   force = false,
 ): Promise<DailyWeather> {
+  if (!REALTIME_WEATHER_CONFIGURED) {
+    throw new Error('实时天气密钥未配置');
+  }
   const key = cacheKey(city, 'hist', date);
   if (!force) {
     const cached = getCached<DailyWeather>(key);
